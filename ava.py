@@ -261,6 +261,40 @@ def draw_pixel_segment(hdc, x1, y1, x2, y2, step=4):
         px, py = nx, ny
 
 
+def draw_primal_rough_segment(hdc, x1, y1, x2, y2, phase=0.0):
+    dx = x2 - x1
+    dy = y2 - y1
+    length = max(1.0, math.hypot(dx, dy))
+    nx = -dy / length
+    ny = dx / length
+    rough_pen = gdi32.CreatePen(0, 2, 0x00FFFFFF)
+    old_pen = gdi32.SelectObject(hdc, rough_pen)
+    for i, offset in enumerate((-2.0, 2.0)):
+        wobble = math.sin(phase * 2.3 + i * 2.1) * 1.4
+        ox = nx * (offset + wobble)
+        oy = ny * (offset + wobble)
+        gdi32.MoveToEx(hdc, int(x1 + ox), int(y1 + oy), None)
+        gdi32.LineTo(hdc, int(x2 + ox), int(y2 + oy))
+    grain_pen = gdi32.CreatePen(0, 1, 0x005B3A22)
+    gdi32.SelectObject(hdc, grain_pen)
+    for i in range(5):
+        t = (i + 1) / 6.0
+        along_x = x1 + dx * t
+        along_y = y1 + dy * t
+        side = math.sin(phase * 1.7 + i * 2.7) * 3.0
+        gdi32.MoveToEx(
+            hdc, int(along_x + nx * side), int(along_y + ny * side), None
+        )
+        gdi32.LineTo(
+            hdc,
+            int(along_x + nx * (side + 2.0)),
+            int(along_y + ny * (side + 2.0)),
+        )
+    gdi32.SelectObject(hdc, old_pen)
+    gdi32.DeleteObject(rough_pen)
+    gdi32.DeleteObject(grain_pen)
+
+
 def _load_optional_png_rgba(path):
     if not os.path.isfile(path):
         return None
@@ -614,7 +648,9 @@ class StickmanPet:
     def draw_hazard_multi_png_figure(self, foot_y, f):
         cx = WIN_W // 2
         flip = f < 0
-        parts = StickmanPet._hazard_png_parts or {}
+        # Hazard is drawn as a native pictogram; external generic stickman PNGs
+        # made the silhouette inconsistent with the sign-like character.
+        parts = {}
 
         step_idx = int(self.phase * 1.9) % 4
         if self.state in ("walk", "walk_away", "retreat_draw"):
@@ -691,40 +727,58 @@ class StickmanPet:
         if used_external:
             return
 
-        border_pen = gdi32.CreatePen(0, 3, 0x00BBBBBB)
-        accent_pen = gdi32.CreatePen(0, 2, 0x00191514)
-        body_brush = gdi32.CreateSolidBrush(0x004D4A4A)
-        head_brush = gdi32.CreateSolidBrush(0x00585555)
+        border_pen = gdi32.CreatePen(0, 3, 0x00B8B8B8)
+        body_brush = gdi32.CreateSolidBrush(0x003C3C3C)
+        head_brush = gdi32.CreateSolidBrush(0x00484848)
 
         prev_p = gdi32.SelectObject(self.hdc_mem, border_pen)
         prev_b = gdi32.SelectObject(self.hdc_mem, body_brush)
 
-        gdi32.RoundRect(self.hdc_mem, leg_l_x - 4, foot_y - 22, leg_l_x + 4, foot_y, 4, 4)
-        gdi32.RoundRect(self.hdc_mem, leg_r_x - 4, foot_y - 22, leg_r_x + 4, foot_y, 4, 4)
-
+        # Broad, flat-ended pictogram limbs and a distinct torso.
         al_x = torso_x + int(arm_l_dx)
         ar_x = torso_x + int(arm_r_dx)
-        gdi32.RoundRect(self.hdc_mem, al_x - 4, arm_y - 9, al_x + 4, arm_y + 9, 4, 4)
-        gdi32.RoundRect(self.hdc_mem, ar_x - 4, arm_y - 9, ar_x + 4, arm_y + 9, 4, 4)
+        left_arm = (POINT * 4)(
+            POINT(torso_x - 6, arm_y - 6),
+            POINT(torso_x - 1, arm_y - 5),
+            POINT(al_x + 3, arm_y + 10),
+            POINT(al_x - 4, arm_y + 10),
+        )
+        right_arm = (POINT * 4)(
+            POINT(torso_x + 1, arm_y - 5),
+            POINT(torso_x + 6, arm_y - 6),
+            POINT(ar_x + 4, arm_y + 10),
+            POINT(ar_x - 3, arm_y + 10),
+        )
+        gdi32.Polygon(self.hdc_mem, left_arm, 4)
+        gdi32.Polygon(self.hdc_mem, right_arm, 4)
 
+        left_leg = (POINT * 4)(
+            POINT(torso_x - 7, torso_y + 7),
+            POINT(torso_x - 1, torso_y + 8),
+            POINT(leg_l_x + 4, foot_y),
+            POINT(leg_l_x - 4, foot_y),
+        )
+        right_leg = (POINT * 4)(
+            POINT(torso_x + 1, torso_y + 8),
+            POINT(torso_x + 7, torso_y + 7),
+            POINT(leg_r_x + 4, foot_y),
+            POINT(leg_r_x - 4, foot_y),
+        )
+        gdi32.Polygon(self.hdc_mem, left_leg, 4)
+        gdi32.Polygon(self.hdc_mem, right_leg, 4)
         gdi32.RoundRect(
             self.hdc_mem,
-            torso_x - 9,
+            torso_x - 8,
             torso_y - 14,
-            torso_x + 9,
-            torso_y + 13,
-            6,
-            6,
+            torso_x + 8,
+            torso_y + 12,
+            2,
+            2,
         )
 
+        # The head is visibly detached from the pictogram body.
         gdi32.SelectObject(self.hdc_mem, head_brush)
         gdi32.Ellipse(self.hdc_mem, head_x - 8, head_y - 8, head_x + 8, head_y + 8)
-
-        gdi32.SelectObject(self.hdc_mem, accent_pen)
-        gdi32.MoveToEx(self.hdc_mem, torso_x - 4, torso_y - 4, None)
-        gdi32.LineTo(self.hdc_mem, torso_x + 4, torso_y - 4)
-        gdi32.MoveToEx(self.hdc_mem, torso_x, torso_y - 8, None)
-        gdi32.LineTo(self.hdc_mem, torso_x, torso_y + 6)
 
         if self.hazard_burst_timer > 0:
             bolt_pen = gdi32.CreatePen(0, 2, 0x0028D8FF)
@@ -739,39 +793,31 @@ class StickmanPet:
 
         gdi32.SelectObject(self.hdc_mem, prev_p)
         gdi32.SelectObject(self.hdc_mem, prev_b)
-        for obj in (border_pen, accent_pen, body_brush, head_brush):
+        for obj in (border_pen, body_brush, head_brush):
             gdi32.DeleteObject(obj)
 
     def draw_head(self, head_x, head_y, head_r):
         if self.is_ballista:
-            px_pen = gdi32.CreatePen(0, 2, 0x00FFFFFF)
-            px_brush = gdi32.CreateSolidBrush(TRUE_WHITE)
-            prev_p = gdi32.SelectObject(self.hdc_mem, px_pen)
-            prev_b = gdi32.SelectObject(self.hdc_mem, px_brush)
-            r_pix = head_r - 1
-            gdi32.Ellipse(
-                self.hdc_mem,
-                head_x - r_pix,
-                head_y - r_pix,
-                head_x + r_pix,
-                head_y + r_pix,
-            )
-
-            f = self.facing
-            teeth_pen = gdi32.CreatePen(0, 2, 0x00181818)
-            teeth_brush = gdi32.CreateSolidBrush(TRUE_WHITE)
-            gdi32.SelectObject(self.hdc_mem, teeth_pen)
-            gdi32.SelectObject(self.hdc_mem, teeth_brush)
-            tx = head_x + 2 * f
-            ty = head_y + 2
-            gdi32.Rectangle(self.hdc_mem, tx - 5, ty - 2, tx + 5, ty + 4)
-
-            gdi32.SelectObject(self.hdc_mem, prev_p)
-            gdi32.SelectObject(self.hdc_mem, prev_b)
-            gdi32.DeleteObject(px_pen)
-            gdi32.DeleteObject(px_brush)
-            gdi32.DeleteObject(teeth_pen)
-            gdi32.DeleteObject(teeth_brush)
+            # Build the head from chunky scanlines instead of a smooth circle.
+            dark_pen = gdi32.CreatePen(0, 1, 0x00202020)
+            white_brush = gdi32.CreateSolidBrush(TRUE_WHITE)
+            old_p = gdi32.SelectObject(self.hdc_mem, dark_pen)
+            old_b = gdi32.SelectObject(self.hdc_mem, white_brush)
+            row_widths = (6, 10, 14, 16, 16, 14, 10, 6)
+            for row, width in enumerate(row_widths):
+                y = head_y - 8 + row * 2
+                x = head_x - width // 2
+                gdi32.Rectangle(self.hdc_mem, x, y, x + width, y + 2)
+            mouth_pen = gdi32.CreatePen(0, 1, 0x00202020)
+            mouth_brush = gdi32.CreateSolidBrush(0x00202020)
+            gdi32.SelectObject(self.hdc_mem, mouth_pen)
+            gdi32.SelectObject(self.hdc_mem, mouth_brush)
+            tx = head_x + 2 * self.facing
+            gdi32.Rectangle(self.hdc_mem, tx - 4, head_y + 1, tx + 5, head_y + 4)
+            gdi32.SelectObject(self.hdc_mem, old_p)
+            gdi32.SelectObject(self.hdc_mem, old_b)
+            for obj in (dark_pen, white_brush, mouth_pen, mouth_brush):
+                gdi32.DeleteObject(obj)
             return
 
         if self.char_id == "agent":
@@ -2653,10 +2699,33 @@ class StickmanPet:
             if self.is_ballista:
                 draw_pixel_segment(self.hdc_mem, sx, sy, mx, my, step=4)
                 draw_pixel_segment(self.hdc_mem, mx, my, ex, ey, step=4)
+                gdi32.Rectangle(self.hdc_mem, ex - 2, ey - 2, ex + 3, ey + 3)
+            elif self.char_id == "primal":
+                draw_primal_rough_segment(
+                    self.hdc_mem, sx, sy, mx, my, self.phase
+                )
+                draw_primal_rough_segment(
+                    self.hdc_mem, mx, my, ex, ey, self.phase + 0.8
+                )
             else:
                 gdi32.MoveToEx(self.hdc_mem, sx, sy, None)
                 gdi32.LineTo(self.hdc_mem, mx, my)
                 gdi32.LineTo(self.hdc_mem, ex, ey)
+
+        if self.char_id == "primal":
+            draw_primal_rough_segment(
+                self.hdc_mem, shoulder_x, shoulder_y, hip_x, hip_y, self.phase + 1.4
+            )
+            # Uneven short strokes give the head and outline a hand-painted edge.
+            grain_pen = gdi32.CreatePen(0, 1, 0x005B3A22)
+            old_grain = gdi32.SelectObject(self.hdc_mem, grain_pen)
+            for i in range(7):
+                gx = head_x + int(math.sin(i * 2.4 + self.phase) * 7)
+                gy = head_y + int(math.cos(i * 1.8 + self.phase) * 7)
+                gdi32.MoveToEx(self.hdc_mem, gx, gy, None)
+                gdi32.LineTo(self.hdc_mem, gx + 2, gy + 1)
+            gdi32.SelectObject(self.hdc_mem, old_grain)
+            gdi32.DeleteObject(grain_pen)
 
         self.draw_character_gear(
             head_x, head_y, head_r, shoulder_x, shoulder_y, hip_x, hip_y, h1x, h1y, foot_y, f
