@@ -60,7 +60,7 @@ WIN_H = 180
 FAST_HIT_SPEED = 16.0
 BIG_DAMAGE_THRESHOLD = 25.0
 DEFAULT_MAX_HP = 100.0
-TSC_AWAKEN_HP_THRESHOLD = 5.0
+TSC_AWAKEN_HP_THRESHOLD = 20.0
 
 # Canon colors (hex codes confirmed by Alan Becker, per the AvA wiki):
 # TSC #FF6600, TCO #000000, TDL #FF0000, Blue #33CCFF, Green #66CC00.
@@ -1042,63 +1042,60 @@ class StickmanPet:
         cy = foot_y - 42
 
         if self.is_awakened:
-            outer_aura = gdi32.CreatePen(0, 4, 0x0033FF55)
-            mid_aura = gdi32.CreatePen(0, 3, 0x0088FF99)
-            inner_aura = gdi32.CreatePen(0, 2, 0x00CCFFDD)
-            null_brush = gdi32.GetStockObject(NULL_BRUSH)
-            prev_p = gdi32.SelectObject(self.hdc_mem, outer_aura)
-            prev_b = gdi32.SelectObject(self.hdc_mem, null_brush)
+            # The awakened form is surrounded by drifting green Life Particle
+            # wisps rather than static concentric aura rings.
+            outer_pen = gdi32.CreatePen(0, 1, 0x0006FA6B)
+            outer_brush = gdi32.CreateSolidBrush(0x0006FA6B)
+            core_pen = gdi32.CreatePen(0, 1, 0x00A8FFB8)
+            core_brush = gdi32.CreateSolidBrush(0x00A8FFB8)
+            prev_p = gdi32.SelectObject(self.hdc_mem, outer_pen)
+            prev_b = gdi32.SelectObject(self.hdc_mem, outer_brush)
 
-            pulse = int(math.sin(self.phase * 4.2) * 7)
-            gdi32.Ellipse(
-                self.hdc_mem,
-                cx - 46 - pulse,
-                cy - 54 - pulse,
-                cx + 46 + pulse,
-                cy + 54 + pulse,
-            )
+            for particle_idx in range(11):
+                angle = self.phase * 1.55 + particle_idx * (math.tau / 11.0)
+                drift = math.sin(self.phase * 2.2 + particle_idx * 1.7)
+                rx = 34 + drift * 8
+                ry = 45 + math.cos(self.phase * 1.8 + particle_idx) * 7
+                px = int(cx + math.cos(angle) * rx)
+                py = int(cy + math.sin(angle) * ry)
+                radius = 2 + int(particle_idx % 3 == 0)
+                gdi32.Ellipse(self.hdc_mem, px-radius-2, py-radius-2, px+radius+2, py+radius+2)
+                gdi32.SelectObject(self.hdc_mem, core_pen)
+                gdi32.SelectObject(self.hdc_mem, core_brush)
+                gdi32.Ellipse(self.hdc_mem, px-radius, py-radius, px+radius, py+radius)
+                gdi32.SelectObject(self.hdc_mem, outer_pen)
+                gdi32.SelectObject(self.hdc_mem, outer_brush)
 
-            gdi32.SelectObject(self.hdc_mem, mid_aura)
-            inner_p = int(math.cos(self.phase * 5.0) * 4)
-            gdi32.Ellipse(
-                self.hdc_mem,
-                cx - 34 - inner_p,
-                cy - 44 - inner_p,
-                cx + 34 + inner_p,
-                cy + 44 + inner_p,
-            )
-
-            gdi32.SelectObject(self.hdc_mem, inner_aura)
-            for ray_idx in range(6):
-                ang = self.phase * 2.4 + ray_idx * (math.pi / 3.0)
-                r1 = 36 + pulse
-                r2 = 52 + pulse
-                x1 = int(cx + math.cos(ang) * r1)
-                y1 = int(cy + math.sin(ang) * r1)
-                x2 = int(cx + math.cos(ang) * r2)
-                y2 = int(cy + math.sin(ang) * r2)
-                gdi32.MoveToEx(self.hdc_mem, x1, y1, None)
-                gdi32.LineTo(self.hdc_mem, x2, y2)
+            # Short electrical filaments stay close to the figure.
+            for arc_idx in range(4):
+                angle = self.phase * 1.9 + arc_idx * (math.pi / 2.0)
+                radius = 38 + int(math.sin(self.phase * 3.0 + arc_idx) * 5)
+                sx = int(cx + math.cos(angle) * radius)
+                sy = int(cy + math.sin(angle) * radius)
+                side = -1 if arc_idx % 2 else 1
+                gdi32.MoveToEx(self.hdc_mem, sx, sy, None)
+                for segment in range(1, 4):
+                    t = segment / 4.0
+                    ex = int(sx + math.cos(angle) * (8*t) + side * math.sin(self.phase*5+segment) * 4)
+                    ey = int(sy + math.sin(angle) * (8*t) + side * math.cos(self.phase*5+segment) * 4)
+                    gdi32.LineTo(self.hdc_mem, ex, ey)
 
             if self.awaken_pulse_timer > 0:
                 wave_prog = 1.0 - min(1.0, self.awaken_pulse_timer / 1.4)
-                wave_r = int(20 + wave_prog * 66)
-                wave_pen = gdi32.CreatePen(0, 4, 0x0044FF66)
-                gdi32.SelectObject(self.hdc_mem, wave_pen)
-                gdi32.Ellipse(
-                    self.hdc_mem,
-                    cx - wave_r,
-                    cy - wave_r,
-                    cx + wave_r,
-                    cy + wave_r,
-                )
+                wave_r = int(14 + wave_prog * 42)
+                wave_pen = gdi32.CreatePen(0, 2, 0x0060FF8C)
+                null_brush = gdi32.GetStockObject(NULL_BRUSH)
+                old_wave_pen = gdi32.SelectObject(self.hdc_mem, wave_pen)
+                old_wave_brush = gdi32.SelectObject(self.hdc_mem, null_brush)
+                gdi32.Ellipse(self.hdc_mem, cx-wave_r, cy-wave_r, cx+wave_r, cy+wave_r)
+                gdi32.SelectObject(self.hdc_mem, old_wave_pen)
+                gdi32.SelectObject(self.hdc_mem, old_wave_brush)
                 gdi32.DeleteObject(wave_pen)
 
             gdi32.SelectObject(self.hdc_mem, prev_p)
             gdi32.SelectObject(self.hdc_mem, prev_b)
-            gdi32.DeleteObject(outer_aura)
-            gdi32.DeleteObject(mid_aura)
-            gdi32.DeleteObject(inner_aura)
+            for obj in (outer_pen, outer_brush, core_pen, core_brush):
+                gdi32.DeleteObject(obj)
             return
 
         # Base (unawakened) TSC uses pencil & drawn constructs
@@ -1131,21 +1128,13 @@ class StickmanPet:
             prev_p = gdi32.SelectObject(self.hdc_mem, art_pen)
             base_x = int(WIN_W // 2 + (24 + self.drawn_offset_x) * f)
             base_y = foot_y - 38
-
             if self.drawn_shape == "blade":
                 gdi32.MoveToEx(self.hdc_mem, base_x, base_y + 14, None)
                 gdi32.LineTo(self.hdc_mem, base_x + 28 * f, base_y - 24)
                 gdi32.LineTo(self.hdc_mem, base_x + 12 * f, base_y - 28)
                 gdi32.LineTo(self.hdc_mem, base_x, base_y + 14)
             elif self.drawn_shape == "block":
-                gdi32.Rectangle(
-                    self.hdc_mem,
-                    base_x - 10,
-                    base_y - 14,
-                    base_x + 14,
-                    base_y + 10,
-                )
-
+                gdi32.Rectangle(self.hdc_mem, base_x - 10, base_y - 14, base_x + 14, base_y + 10)
             gdi32.SelectObject(self.hdc_mem, prev_p)
             gdi32.DeleteObject(art_pen)
 
@@ -1636,9 +1625,17 @@ class StickmanPet:
 
         dmg = max(1.0, float(damage))
         self.hp = max(0.0, self.hp - dmg)
+        is_big_damage = heavy or dmg >= BIG_DAMAGE_THRESHOLD
 
-        # TSC awakens automatically when HP drops below 5 (and above 0)
-        if self.is_tsc and 0.0 < self.hp < TSC_AWAKEN_HP_THRESHOLD and not self.is_awakened:
+        # The series does not establish a numeric HP trigger. Use a severe
+        # hit while critically weakened as a gameplay approximation of TSC's
+        # extreme distress before awakening.
+        if (
+            self.is_tsc
+            and is_big_damage
+            and 0.0 < self.hp <= TSC_AWAKEN_HP_THRESHOLD
+            and not self.is_awakened
+        ):
             self.trigger_awaken()
             if on_awaken_cb is not None:
                 on_awaken_cb()
@@ -1649,7 +1646,6 @@ class StickmanPet:
             else:
                 self.hp = self.max_hp
 
-        is_big_damage = heavy or dmg >= BIG_DAMAGE_THRESHOLD
         kb_scale = min(2.4, 0.45 + dmg / 22.0)
         kb_vx = away_dir * min(22.0, 5.0 + dmg * 0.42)
 
@@ -1716,6 +1712,8 @@ class StickmanPet:
             self.revive_cooldown = max(0.0, self.revive_cooldown - dt)
         if self.awaken_pulse_timer > 0:
             self.awaken_pulse_timer = max(0.0, self.awaken_pulse_timer - dt)
+        if self.is_tsc and self.is_awakened and self.hp < self.max_hp:
+            self.hp = min(self.max_hp, self.hp + 28.0 * dt)
         if self.pencil_active_timer > 0:
             self.pencil_active_timer = max(0.0, self.pencil_active_timer - dt)
         if self.draw_anim > 0:
@@ -1745,6 +1743,7 @@ class StickmanPet:
 
         if (
             self.is_tsc
+            and self.is_awakened
             and self.revive_cooldown <= 0
             and revivable_stickmen
             and revive_stickman_cb is not None
@@ -1848,7 +1847,7 @@ class StickmanPet:
                     self.vy = max(-1.5, self.vy)
 
         airborne = (self.y < self.support_y) or (self.vy < 0)
-        speed_mult = 1.45 if (self.is_tsc and self.is_awakened) else 1.0
+        speed_mult = 2.0 if (self.is_tsc and self.is_awakened) else 1.0
         if self.is_tdl and self.vira_form:
             speed_mult *= 1.2
         if self.is_victim_or_h4k3r and self.coffee_boost_timer > 0:
@@ -3130,7 +3129,7 @@ def main():
     def notify_tsc_awakened():
         with shared.lock:
             shared.tsc_awakened = True
-            shared.last_event_text = "TSC HP < 5 -> TSC Awakened!"
+            shared.last_event_text = "TSC awakened after a critical hit!"
 
     def kill_stickman_by_stickman(killer_cid, victim_cid):
         if killer_cid == victim_cid:
