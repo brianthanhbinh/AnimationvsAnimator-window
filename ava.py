@@ -873,37 +873,41 @@ class StickmanPet:
             )
 
     def draw_mitsi_character(self, foot_y, f):
+        # Mitsi's canonical silhouette: white stick figure, soft grey dress,
+        # dark grey hair tied into a ponytail, and long tapered limbs.
         hair_pen = gdi32.CreatePen(0, 2, 0x002B2B30)
         hair_brush = gdi32.CreateSolidBrush(0x00383840)
-        skin_pen = gdi32.CreatePen(0, 2, 0x00B8C8D8)
-        skin_brush = gdi32.CreateSolidBrush(0x00E8F2FC)
+        body_pen = gdi32.CreatePen(0, 4, TRUE_WHITE)
+        body_brush = gdi32.CreateSolidBrush(TRUE_WHITE)
         dress_pen = gdi32.CreatePen(0, 2, 0x008A8A98)
         dress_brush = gdi32.CreateSolidBrush(0x00D6D6E2)
-        dark_pen = gdi32.CreatePen(0, 2, 0x00202025)
-        dark_brush = gdi32.CreateSolidBrush(0x002A2A32)
 
         cx = WIN_W // 2
-        bob = int(math.sin(self.phase) * 2) if self.state in ("walk", "walk_away", "idle") else 0
-        tilt = int(self.lean * 12)
-
+        moving = self.state in ("walk", "walk_away", "idle")
+        bob = int(math.sin(self.phase) * 2) if moving else 0
+        tilt = int(self.lean * 10)
         head_x = cx + tilt + 2 * f
         head_y = foot_y - 68 + bob
-        head_r = 11
+        head_r = 10
 
-        prev_p = gdi32.SelectObject(self.hdc_mem, hair_pen)
-        prev_b = gdi32.SelectObject(self.hdc_mem, hair_brush)
+        old_p = gdi32.SelectObject(self.hdc_mem, hair_pen)
+        old_b = gdi32.SelectObject(self.hdc_mem, hair_brush)
 
-        tail_wave = int(math.sin(self.phase * 1.3) * 4)
-        ponytail = (POINT * 4)(
-            POINT(head_x - 6 * f, head_y - 4),
-            POINT(head_x - 18 * f, head_y - 6 + tail_wave),
-            POINT(head_x - 22 * f, head_y + 8 + tail_wave),
+        # Ponytail sits behind the head and hangs to one side.
+        tail_sway = int(math.sin(self.phase * 1.15) * 3) if moving else 0
+        pony = (POINT * 6)(
+            POINT(head_x - 5 * f, head_y - 5),
+            POINT(head_x - 14 * f, head_y - 8),
+            POINT(head_x - 22 * f, head_y - 2 + tail_sway),
+            POINT(head_x - 24 * f, head_y + 10 + tail_sway),
+            POINT(head_x - 17 * f, head_y + 13 + tail_sway),
             POINT(head_x - 10 * f, head_y + 4),
         )
-        gdi32.Polygon(self.hdc_mem, ponytail, 4)
+        gdi32.Polygon(self.hdc_mem, pony, 6)
 
-        gdi32.SelectObject(self.hdc_mem, skin_pen)
-        gdi32.SelectObject(self.hdc_mem, skin_brush)
+        # White, simple head with a dark hair cap and swept fringe.
+        gdi32.SelectObject(self.hdc_mem, body_pen)
+        gdi32.SelectObject(self.hdc_mem, body_brush)
         gdi32.Ellipse(
             self.hdc_mem,
             head_x - head_r,
@@ -914,72 +918,86 @@ class StickmanPet:
 
         gdi32.SelectObject(self.hdc_mem, hair_pen)
         gdi32.SelectObject(self.hdc_mem, hair_brush)
-        bangs = (POINT * 4)(
-            POINT(head_x - head_r, head_y - 1),
-            POINT(head_x - head_r + 2, head_y - head_r - 2),
-            POINT(head_x + head_r - 2, head_y - head_r - 2),
-            POINT(head_x + head_r, head_y - 2),
+        cap = (POINT * 5)(
+            POINT(head_x - head_r - 1, head_y - 1),
+            POINT(head_x - head_r + 1, head_y - head_r + 1),
+            POINT(head_x - 3, head_y - head_r - 3),
+            POINT(head_x + 7, head_y - head_r + 1),
+            POINT(head_x + head_r + 1, head_y + 1),
         )
-        gdi32.Polygon(self.hdc_mem, bangs, 4)
+        gdi32.Polygon(self.hdc_mem, cap, 5)
+        fringe = (POINT * 4)(
+            POINT(head_x - 2, head_y - head_r - 1),
+            POINT(head_x + 7, head_y - head_r + 1),
+            POINT(head_x + 3 * f, head_y - 2),
+            POINT(head_x - 2, head_y - 4),
+        )
+        gdi32.Polygon(self.hdc_mem, fringe, 4)
 
-        gdi32.SelectObject(self.hdc_mem, dark_pen)
-        gdi32.SelectObject(self.hdc_mem, dark_brush)
-        eye_x = head_x + 5 * f
-        eye_y = head_y + 1
-        gdi32.Ellipse(self.hdc_mem, eye_x - 2, eye_y - 3, eye_x + 2, eye_y + 3)
-
-        stride = int(math.sin(self.phase) * 7) if self.state in ("walk", "walk_away") else 0
-        leg1_x = cx + stride
-        leg2_x = cx - stride
+        stride = int(math.sin(self.phase) * 6) if self.state in ("walk", "walk_away") else 0
         hip_y = foot_y - 28 + bob
-
-        gdi32.SelectObject(self.hdc_mem, skin_pen)
-        gdi32.SelectObject(self.hdc_mem, skin_brush)
-        gdi32.MoveToEx(self.hdc_mem, cx - 4, hip_y, None)
-        gdi32.LineTo(self.hdc_mem, leg1_x - 3, foot_y - 4)
-        gdi32.MoveToEx(self.hdc_mem, cx + 4, hip_y, None)
-        gdi32.LineTo(self.hdc_mem, leg2_x + 3, foot_y - 4)
-
-        gdi32.SelectObject(self.hdc_mem, dark_pen)
-        gdi32.SelectObject(self.hdc_mem, dark_brush)
-        gdi32.Ellipse(self.hdc_mem, leg1_x - 7, foot_y - 5, leg1_x + 5 * f + 2, foot_y)
-        gdi32.Ellipse(self.hdc_mem, leg2_x - 7, foot_y - 5, leg2_x + 5 * f + 2, foot_y)
-
+        top_y = foot_y - 54 + bob
+        dress_top_x = cx + tilt
+        dress_pts = (POINT * 4)(
+            POINT(dress_top_x - 7, top_y),
+            POINT(dress_top_x + 7, top_y),
+            POINT(cx + 16, hip_y + 4),
+            POINT(cx - 16, hip_y + 4),
+        )
         gdi32.SelectObject(self.hdc_mem, dress_pen)
         gdi32.SelectObject(self.hdc_mem, dress_brush)
-        top_y = foot_y - 55 + bob
-        dress_pts = (POINT * 4)(
-            POINT(cx + tilt - 6, top_y),
-            POINT(cx + tilt + 6, top_y),
-            POINT(cx + 15, hip_y + 4),
-            POINT(cx - 15, hip_y + 4),
-        )
         gdi32.Polygon(self.hdc_mem, dress_pts, 4)
 
-        arm_swing = int(math.sin(self.phase) * 6) if self.state in ("walk", "walk_away") else 0
-        gdi32.SelectObject(self.hdc_mem, skin_pen)
-        gdi32.SelectObject(self.hdc_mem, skin_brush)
-        gdi32.MoveToEx(self.hdc_mem, cx + tilt + 5 * f, top_y + 3, None)
-        gdi32.LineTo(self.hdc_mem, cx + (12 + arm_swing) * f, top_y + 16)
-        gdi32.Ellipse(
-            self.hdc_mem,
-            cx + (12 + arm_swing) * f - 3,
-            top_y + 14,
-            cx + (12 + arm_swing) * f + 3,
-            top_y + 20,
+        # Slim tapered arms; both remain visible around the dress.
+        arm_swing = int(math.sin(self.phase) * 5) if self.state in ("walk", "walk_away") else 0
+        gdi32.SelectObject(self.hdc_mem, body_pen)
+        gdi32.SelectObject(self.hdc_mem, body_brush)
+        left_arm = (POINT * 4)(
+            POINT(dress_top_x - 5, top_y + 5),
+            POINT(dress_top_x - 1, top_y + 6),
+            POINT(cx - 13 - arm_swing, top_y + 24),
+            POINT(cx - 17 - arm_swing, top_y + 22),
         )
+        right_arm = (POINT * 4)(
+            POINT(dress_top_x + 1, top_y + 6),
+            POINT(dress_top_x + 5, top_y + 5),
+            POINT(cx + 13 + arm_swing, top_y + 22),
+            POINT(cx + 9 + arm_swing, top_y + 24),
+        )
+        gdi32.Polygon(self.hdc_mem, left_arm, 4)
+        gdi32.Polygon(self.hdc_mem, right_arm, 4)
 
-        gdi32.SelectObject(self.hdc_mem, prev_p)
-        gdi32.SelectObject(self.hdc_mem, prev_b)
+        # Long, narrow legs with pointed ends, partly visible below the dress.
+        left_foot_x = cx - 8 + stride
+        right_foot_x = cx + 8 - stride
+        left_leg = (POINT * 4)(
+            POINT(cx - 7, hip_y - 1),
+            POINT(cx - 2, hip_y),
+            POINT(left_foot_x - 1, foot_y - 2),
+            POINT(left_foot_x - 4, foot_y - 2),
+        )
+        right_leg = (POINT * 4)(
+            POINT(cx + 2, hip_y),
+            POINT(cx + 7, hip_y - 1),
+            POINT(right_foot_x + 4, foot_y - 2),
+            POINT(right_foot_x + 1, foot_y - 2),
+        )
+        gdi32.Polygon(self.hdc_mem, left_leg, 4)
+        gdi32.Polygon(self.hdc_mem, right_leg, 4)
+
+        # Tiny dark shoes finish the tapered legs without oversized feet.
+        shoe_pen = gdi32.CreatePen(0, 1, 0x002B2B30)
+        shoe_brush = gdi32.CreateSolidBrush(0x002B2B30)
+        gdi32.SelectObject(self.hdc_mem, shoe_pen)
+        gdi32.SelectObject(self.hdc_mem, shoe_brush)
+        gdi32.Ellipse(self.hdc_mem, left_foot_x - 4, foot_y - 4, left_foot_x + 3, foot_y)
+        gdi32.Ellipse(self.hdc_mem, right_foot_x - 3, foot_y - 4, right_foot_x + 4, foot_y)
+
+        gdi32.SelectObject(self.hdc_mem, old_p)
+        gdi32.SelectObject(self.hdc_mem, old_b)
         for obj in (
-            hair_pen,
-            hair_brush,
-            skin_pen,
-            skin_brush,
-            dress_pen,
-            dress_brush,
-            dark_pen,
-            dark_brush,
+            hair_pen, hair_brush, body_pen, body_brush,
+            dress_pen, dress_brush, shoe_pen, shoe_brush,
         ):
             gdi32.DeleteObject(obj)
 
