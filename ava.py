@@ -84,10 +84,10 @@ CHARACTER_ROSTER = {
     "hollow_black": ("Hollow Black (TCO)", (0, 0, 0), True, True),
     "hollow_gray": ("Hollow Gray (Victim / H4CK3R)", VICTIM_GRAY, True, True),
     "hollow_red": ("Hollow Red (TDL / viraTDL)", (255, 0, 0), True, True),
-    "red": ("Red", (237, 28, 36), False, True),
+    "red": ("Red", (204, 0, 0), False, True),
     "blue": ("Blue", (51, 204, 255), False, False),
     "green": ("Green", (102, 204, 0), False, False),
-    "yellow": ("Yellow", (250, 215, 25), False, False),
+    "yellow": ("Yellow", (255, 204, 0), False, True),
     "purple": ("Purple", (155, 65, 235), False, True),
     "king_orange": ("King Orange", (204, 102, 0), False, True),
     "agent": ("Agent", (55, 55, 65), False, True),
@@ -390,6 +390,10 @@ class StickmanPet:
         self.elytra_gliding = False
 
         self.hazard_burst_timer = 0.0
+        self.skill_effect_timer = 0.0
+        self.skill_effect_kind = ""
+        self.skill_effect_phase = 0.0
+        self.skill_shield_timer = 0.0
 
         if self.is_hazard and not StickmanPet._hazard_png_loaded:
             StickmanPet._hazard_png_loaded = True
@@ -481,6 +485,55 @@ class StickmanPet:
         top = self.y - 88
         bottom = self.y + 8
         return left <= cx <= right and top <= cy <= bottom
+
+    def draw_character_skill_effects(self, foot_y):
+        if self.skill_effect_timer <= 0 and self.skill_shield_timer <= 0:
+            return
+        cx, cy = WIN_W // 2, foot_y - 42
+        if self.skill_effect_timer > 0:
+            progress = 1.0 - self.skill_effect_timer / 1.05
+            if self.skill_effect_kind == "blue_aid":
+                color, radius, width = 0x0066CCFF, 18 + int(progress * 22), 3
+            elif self.skill_effect_kind == "green_music":
+                color, radius, width = 0x0000CC66, 15 + int(progress * 34), 3
+            elif self.skill_effect_kind == "yellow_tech":
+                color, radius, width = 0x0000CCFF, 12 + int(progress * 28), 2
+            elif self.skill_effect_kind == "red_rush":
+                color, radius, width = 0x000000CC, 10 + int(progress * 18), 3
+            else:
+                color, radius, width = 0x00FFFFFF, 12, 2
+            pen = gdi32.CreatePen(0, width, color)
+            null_brush = gdi32.GetStockObject(NULL_BRUSH)
+            old_pen = gdi32.SelectObject(self.hdc_mem, pen)
+            old_brush = gdi32.SelectObject(self.hdc_mem, null_brush)
+            gdi32.Ellipse(self.hdc_mem, cx-radius, cy-radius, cx+radius, cy+radius)
+            if self.skill_effect_kind == "green_music":
+                for side in (-1, 1):
+                    nx = cx + side * (radius + 5)
+                    ny = cy - 12 + int(math.sin(self.skill_effect_phase + side) * 4)
+                    gdi32.MoveToEx(self.hdc_mem, nx, ny + 8, None)
+                    gdi32.LineTo(self.hdc_mem, nx, ny - 5)
+                    gdi32.Ellipse(self.hdc_mem, nx - 3, ny - 7, nx + 3, ny - 1)
+            elif self.skill_effect_kind == "yellow_tech":
+                for side in (-1, 1):
+                    x = cx + side * radius
+                    gdi32.MoveToEx(self.hdc_mem, x, cy - 7, None)
+                    gdi32.LineTo(self.hdc_mem, x - side * 7, cy)
+                    gdi32.LineTo(self.hdc_mem, x, cy + 7)
+            gdi32.SelectObject(self.hdc_mem, old_pen)
+            gdi32.SelectObject(self.hdc_mem, old_brush)
+            gdi32.DeleteObject(pen)
+        if self.skill_shield_timer > 0:
+            shield_pen = gdi32.CreatePen(0, 2, 0x0066CCFF)
+            null_brush = gdi32.GetStockObject(NULL_BRUSH)
+            old_pen = gdi32.SelectObject(self.hdc_mem, shield_pen)
+            old_brush = gdi32.SelectObject(self.hdc_mem, null_brush)
+            pulse = int(math.sin(self.phase * 2.0) * 2)
+            gdi32.Ellipse(self.hdc_mem, cx - 19 - pulse, cy - 30 - pulse,
+                          cx + 19 + pulse, cy + 30 + pulse)
+            gdi32.SelectObject(self.hdc_mem, old_pen)
+            gdi32.SelectObject(self.hdc_mem, old_brush)
+            gdi32.DeleteObject(shield_pen)
 
     def draw_big_hit_effect(self, foot_y):
         if self.big_hit_timer <= 0:
@@ -1004,7 +1057,8 @@ class StickmanPet:
             gdi32.DeleteObject(blade_brush)
 
         elif self.char_id == "red":
-            hb_pen = gdi32.CreatePen(0, 3, 0x0033CCFF)
+            # Red's yellow headband, seen in later Animation vs. Minecraft appearances.
+            hb_pen = gdi32.CreatePen(0, 3, 0x0000CCFF)
             prev_p = gdi32.SelectObject(self.hdc_mem, hb_pen)
             gdi32.MoveToEx(self.hdc_mem, head_x - 9 * f, head_y - 3, None)
             gdi32.LineTo(self.hdc_mem, head_x + 9 * f, head_y - 3)
@@ -1463,16 +1517,64 @@ class StickmanPet:
 
         self.special_cooldown = random.uniform(2.5, 4.4)
 
+        if self.char_id == "red":
+            # Red: impulsive, close-range rush.
+            self.skill_effect_kind = "red_rush"
+            self.skill_effect_timer = 0.62
+            self.state = "jump"
+            self.vx = self.facing * 10.5
+            self.vy = -3.8
+            self.current_platform = None
+            self.support_y = self.ground_y
+            self.punch_anim = 1.0
+            if target is not None and abs(target.x - self.x) < 175:
+                target.receive_hit(self.x, damage=24.0, heavy=False, kill_cb=kill_target_cb, attacker_cid=self.char_id)
+            elif cx is not None and abs(cx - self.x) < 175 and knock_cursor_cb is not None:
+                knock_cursor_cb(self.facing * 42.0, -12.0)
+            return
+
+        if self.char_id == "blue":
+            # Blue favours recovery and protection over aggression.
+            self.skill_effect_kind = "blue_aid"
+            self.skill_effect_timer = 1.05
+            self.skill_shield_timer = 2.0
+            self.hp = min(self.max_hp, self.hp + 22.0)
+            self.state = "combat_stance"
+            self.vx *= 0.35
+            return
+
+        if self.char_id == "green":
+            # Green's musical talent creates a rhythmic pulse.
+            self.skill_effect_kind = "green_music"
+            self.skill_effect_timer = 0.9
+            self.state = "combat_stance"
+            self.punch_anim = 0.7
+            if target is not None and abs(target.x - self.x) < 195:
+                target.receive_hit(self.x, damage=18.0, heavy=False, kill_cb=kill_target_cb, attacker_cid=self.char_id)
+                target.vx += (1 if target.x >= self.x else -1) * 5.5
+            elif cx is not None and abs(cx - self.x) < 195 and knock_cursor_cb is not None:
+                knock_cursor_cb(self.facing * 32.0, -10.0)
+            return
+
+        if self.char_id == "yellow":
+            # Yellow uses a deliberate, longer-range technical pulse.
+            self.skill_effect_kind = "yellow_tech"
+            self.skill_effect_timer = 0.75
+            self.state = "combat_stance"
+            self.vx = 0.0
+            if target is not None and abs(target.x - self.x) < 245:
+                target.receive_hit(self.x, damage=23.0, heavy=False, kill_cb=kill_target_cb, attacker_cid=self.char_id)
+            elif cx is not None and abs(cx - self.x) < 245 and knock_cursor_cb is not None:
+                knock_cursor_cb(self.facing * 38.0, -9.0)
+            return
+
         if self.is_hazard:
             self.hazard_burst_timer = 1.6
             self.state = "combat_stance"
             self.punch_anim = 1.0
             dmg = 30.0
             if target is not None and abs(target.x - self.x) < 200:
-                if self.can_kill_stickmen() and kill_target_cb is not None and random.random() < 0.45:
-                    kill_target_cb(self.char_id, target.char_id)
-                else:
-                    target.receive_hit(self.x, damage=dmg, heavy=True, kill_cb=kill_target_cb, attacker_cid=self.char_id)
+                target.receive_hit(self.x, damage=dmg, heavy=True, kill_cb=kill_target_cb, attacker_cid=self.char_id)
             elif cx is not None and abs(cx - self.x) < 200 and knock_cursor_cb is not None:
                 knock_cursor_cb(self.facing * (26.0 + dmg * 1.1), -20.0)
             return
@@ -1715,6 +1817,11 @@ class StickmanPet:
             self.special_cooldown = max(0.0, self.special_cooldown - dt)
         if self.staff_skill_timer > 0:
             self.staff_skill_timer = max(0.0, self.staff_skill_timer - dt)
+        if self.skill_effect_timer > 0:
+            self.skill_effect_timer = max(0.0, self.skill_effect_timer - dt)
+            self.skill_effect_phase += dt * 14.0
+        if self.skill_shield_timer > 0:
+            self.skill_shield_timer = max(0.0, self.skill_shield_timer - dt)
         if self.revive_cooldown > 0:
             self.revive_cooldown = max(0.0, self.revive_cooldown - dt)
         if self.awaken_pulse_timer > 0:
@@ -2558,6 +2665,7 @@ class StickmanPet:
         self.draw_tco_effects(head_x, head_y, h1x, h1y, h2x, h2y, f1x, f1y, f2x, f2y, f)
         self.draw_h4k3r_effects(head_x, head_y, foot_y, f)
         self.draw_tdl_effects(foot_y, h1x, h1y, h2x, h2y, f)
+        self.draw_character_skill_effects(foot_y)
         self.draw_big_hit_effect(foot_y)
 
         gdi32.SelectObject(self.hdc_mem, old_pen)
