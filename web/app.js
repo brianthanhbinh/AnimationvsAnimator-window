@@ -41,7 +41,7 @@
   function chooseTarget(r){
     const d=districts.find(x=>x.name===r.district)||districtAt(r.x,r.y);
     const roll=Math.random();
-    if(roll<.28){r.activity='socializing';const friend=pick(residents.filter(x=>x!==r&&x.district===r.district)||[r]);r.targetX=friend.x+rand(-24,24);r.targetY=friend.y+rand(-24,24)}
+    if(roll<.28){r.activity='socializing';const friends=residents.filter(x=>x!==r&&x.district===r.district);const friend=friends.length?pick(friends):r;r.targetX=friend.x+rand(-24,24);r.targetY=friend.y+rand(-24,24)}
     else if(roll<.54){r.activity='working';r.targetX=rand(d.x+50,d.x+d.w-50);r.targetY=rand(d.y+50,d.y+d.h-50)}
     else if(roll<.76){r.activity='relaxing';r.targetX=rand(d.x+50,d.x+d.w-50);r.targetY=rand(d.y+50,d.y+d.h-50)}
     else{r.activity='wandering';r.targetX=rand(d.x+30,d.x+d.w-30);r.targetY=rand(d.y+30,d.y+d.h-30)}
