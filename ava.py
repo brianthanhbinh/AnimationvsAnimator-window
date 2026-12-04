@@ -376,6 +376,7 @@ class StickmanPet:
 
         self.tco_active = False
         self.laser_active = False
+        self.tsc_laser_timer = 0.0
 
         self.h4k3r_form = False
         self.h4k3r_control_load = 0.0
@@ -1139,7 +1140,7 @@ class StickmanPet:
             gdi32.DeleteObject(art_pen)
 
     def draw_tco_effects(self, head_x, head_y, h1x, h1y, h2x, h2y, f1x, f1y, f2x, f2y, f):
-        if not self.is_tco:
+        if not self.is_tco and not (self.is_tsc and self.laser_active):
             return
         # TCO does NOT use fire when doing nothing / idle
         is_doing_nothing = (
@@ -1173,8 +1174,12 @@ class StickmanPet:
             gdi32.DeleteObject(inner_pen)
 
         if self.laser_active:
-            beam_outer = gdi32.CreatePen(0, 5, 0x001E28FF)
-            beam_core = gdi32.CreatePen(0, 2, 0x0080F0FF)
+            if self.is_tsc and self.is_awakened:
+                beam_outer = gdi32.CreatePen(0, 11, 0x0000B52B)
+                beam_core = gdi32.CreatePen(0, 4, 0x009CFFB5)
+            else:
+                beam_outer = gdi32.CreatePen(0, 5, 0x001E28FF)
+                beam_core = gdi32.CreatePen(0, 2, 0x0080F0FF)
             prev_pen = gdi32.SelectObject(self.hdc_mem, beam_outer)
             eye_x = head_x + 5 * f
             eye_y = head_y - 1
@@ -1394,6 +1399,8 @@ class StickmanPet:
         self, target=None, cx=None, knock_cursor_cb=None, kill_target_cb=None
     ):
         self.awaken_pulse_timer = 1.4
+        self.laser_active = True
+        self.tsc_laser_timer = 0.95
         self.special_cooldown = random.uniform(2.2, 3.6)
         self.state = "combat_stance"
         self.attack_cooldown = 0.35
@@ -1712,6 +1719,9 @@ class StickmanPet:
             self.revive_cooldown = max(0.0, self.revive_cooldown - dt)
         if self.awaken_pulse_timer > 0:
             self.awaken_pulse_timer = max(0.0, self.awaken_pulse_timer - dt)
+        if self.is_tsc and self.tsc_laser_timer > 0:
+            self.tsc_laser_timer = max(0.0, self.tsc_laser_timer - dt)
+            self.laser_active = self.tsc_laser_timer > 0
         if self.is_tsc and self.is_awakened and self.hp < self.max_hp:
             self.hp = min(self.max_hp, self.hp + 28.0 * dt)
         if self.pencil_active_timer > 0:
