@@ -338,6 +338,57 @@ def _load_hazard_multi_pngs():
     return loaded
 
 
+class NeuralCombatBrain:
+    """Tiny online-trained neural policy; pure Python, no external ML packages."""
+    INPUTS = 6
+    HIDDEN = 8
+    OUTPUTS = 3
+
+    def __init__(self, seed=0):
+        rng = random.Random(seed)
+        self.w1 = [[rng.uniform(-0.45, 0.45) for _ in range(self.INPUTS)] for _ in range(self.HIDDEN)]
+        self.b1 = [rng.uniform(-0.15, 0.15) for _ in range(self.HIDDEN)]
+        self.w2 = [[rng.uniform(-0.35, 0.35) for _ in range(self.HIDDEN)] for _ in range(self.OUTPUTS)]
+        self.b2 = [0.0] * self.OUTPUTS
+        self.last = None
+        self.learning_rate = 0.018
+
+    @staticmethod
+    def _tanh(x):
+        return math.tanh(max(-8.0, min(8.0, x)))
+
+    def forward(self, features):
+        hidden = [
+            self._tanh(sum(w * x for w, x in zip(row, features)) + bias)
+            for row, bias in zip(self.w1, self.b1)
+        ]
+        outputs = [
+            self._tanh(sum(w * h for w, h in zip(row, hidden)) + bias)
+            for row, bias in zip(self.w2, self.b2)
+        ]
+        return hidden, outputs
+
+    def decide(self, features):
+        hidden, outputs = self.forward(features)
+        # Outputs represent aggression, mobility, and special-skill priority.
+        self.last = (list(features), hidden, list(outputs))
+        return outputs
+
+    def learn(self, reward):
+        if self.last is None:
+            return
+        features, hidden, outputs = self.last
+        reward = max(-1.0, min(1.0, reward))
+        rate = self.learning_rate * reward
+        for i in range(self.OUTPUTS):
+            # Reinforce the decisions that preceded a good exchange; discourage bad ones.
+            error = (1.0 - outputs[i] * outputs[i]) * rate
+            for j in range(self.HIDDEN):
+                self.w2[i][j] = max(-2.0, min(2.0, self.w2[i][j] + error * hidden[j]))
+            self.b2[i] = max(-2.0, min(2.0, self.b2[i] + error))
+        self.last = None
+
+
 class StickmanPet:
     _hazard_png_parts = None
     _hazard_png_loaded = False
@@ -378,6 +429,9 @@ class StickmanPet:
         self.is_purple = char_id == "purple"
         self.is_hazard = char_id == "hazard"
         self.is_ballista = char_id == "ballista"
+        self.brain = NeuralCombatBrain(sum((i + 1) * ord(c) for i, c in enumerate(char_id)))
+        self._brain_last_self_hp = self.hp
+        self._brain_last_enemy_hp = None
         self.draw_color = 0x00FFFFFF
 
         self.state = "walk"
@@ -1875,6 +1929,26 @@ class StickmanPet:
         dist = math.hypot(cx - self.x, cy - (self.y - 45))
         in_hitbox = self.hit_test(cx, cy)
 
+        # Learn from the previous exchange before choosing the next tactic.
+        if enemy_target is not None:
+            if self._brain_last_enemy_hp is not None:
+                dealt = self._brain_last_enemy_hp - enemy_target.hp
+                received = self._brain_last_self_hp - self.hp
+                self.brain.learn((dealt - received * 1.25) / max(1.0, self.max_hp))
+            self._brain_last_enemy_hp = enemy_target.hp
+        else:
+            self._brain_last_enemy_hp = None
+        self._brain_last_self_hp = self.hp
+
+        brain_aggression, brain_mobility, brain_special = self.brain.decide((
+            max(-1.0, min(1.0, ((enemy_target.x - self.x) / 260.0))) if enemy_target else 0.0,
+            max(-1.0, min(1.0, ((enemy_target.y - self.y) / 160.0))) if enemy_target else 0.0,
+            max(-1.0, min(1.0, (self.hp / max(1.0, self.max_hp)) * 2.0 - 1.0)),
+            max(-1.0, min(1.0, (enemy_target.hp / max(1.0, enemy_target.max_hp)) * 2.0 - 1.0)) if enemy_target else 0.0,
+            max(-1.0, min(1.0, self.attack_cooldown / 1.5)),
+            max(-1.0, min(1.0, cursor_speed / 30.0)),
+        ))
+
         if self.big_hit_timer > 0:
             self.big_hit_timer = max(0.0, self.big_hit_timer - dt)
         if self.attack_cooldown > 0:
@@ -2245,7 +2319,7 @@ class StickmanPet:
                 dy = enemy_target.y - self.y
                 self.facing = 1 if dx >= 0 else -1
 
-                if self.has_special and self.special_cooldown <= 0 and abs(dx) < 260:
+                if self.has_special and self.special_cooldown <= 0 and abs(dx) < 260 and brain_special > -0.35:
                     self._trigger_special_ability(
                         target=enemy_target,
                         cx=cx,
@@ -2256,7 +2330,7 @@ class StickmanPet:
                         kill_target_cb=kill_target_cb,
                     )
                 elif abs(dx) > (42 + reach_bonus):
-                    if 70 < abs(dx) < 135 and self.attack_cooldown <= 0 and random.random() < 0.05:
+                    if 70 < abs(dx) < 135 and self.attack_cooldown <= 0 and random.random() < (0.025 + max(0.0, brain_mobility) * 0.10):
                         self.state = "slide"
                         self.slide_timer = 0.34
                         self.attack_cooldown = 0.9
@@ -2268,7 +2342,7 @@ class StickmanPet:
                         else:
                             self.vx = step_vx
                             self.x += self.vx
-                        if (dy < -45 or self.can_fly()) and abs(dx) < 160 and random.random() < 0.06:
+                        if (dy < -45 or self.can_fly()) and abs(dx) < 160 and random.random() < (0.025 + max(0.0, brain_mobility) * 0.12):
                             self._launch_flight_or_jump(vx_scale=1.05, vy_jump=-12.8)
                         self.phase += dt * 14
                 else:
@@ -2289,7 +2363,7 @@ class StickmanPet:
                                 self.punch_anim = 1.0
                                 self.attack_cooldown = 0.45
                             kill_target_cb(self.char_id, enemy_target.char_id)
-                        elif random.random() < 0.42:
+                        elif random.random() < max(0.18, min(0.72, 0.42 + brain_aggression * 0.20)):
                             self.kick_anim = 1.0
                             self.attack_cooldown = 0.65
                             dmg = random.uniform(28.0, 40.0) if heavy_hit else random.uniform(14.0, 28.0)
