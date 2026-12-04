@@ -727,9 +727,11 @@ class StickmanPet:
         if used_external:
             return
 
-        border_pen = gdi32.CreatePen(0, 3, 0x00B8B8B8)
-        body_brush = gdi32.CreateSolidBrush(0x003C3C3C)
-        head_brush = gdi32.CreateSolidBrush(0x00484848)
+        # Draw the silhouette in the white mask color. Hazard's render path
+        # recolors that mask and sets alpha before presenting the layered window.
+        border_pen = gdi32.CreatePen(0, 3, 0x00D0D0D0)
+        body_brush = gdi32.CreateSolidBrush(TRUE_WHITE)
+        head_brush = gdi32.CreateSolidBrush(TRUE_WHITE)
 
         prev_p = gdi32.SelectObject(self.hdc_mem, border_pen)
         prev_b = gdi32.SelectObject(self.hdc_mem, body_brush)
@@ -2498,6 +2500,8 @@ class StickmanPet:
         if self.is_hazard:
             self.draw_hazard_multi_png_figure(foot_y, f)
             self.draw_big_hit_effect(foot_y)
+            r, g, b = self.rgb
+            finalize_alpha_buffer(self.bits.value, WIN_W, WIN_H, r, g, b)
             win_pos = POINT(int(self.x - WIN_W // 2), int(self.y - WIN_H + 10))
             win_size = SIZE(WIN_W, WIN_H)
             src_pos = POINT(0, 0)
