@@ -223,10 +223,10 @@ class CharacterBuilder:
                 "parts": parts,
                 "behavior_script": "scripts/behavior.py",
             }
-            (folder / "character.json").write_text(json.dumps(data, indent=2) + "\\n", encoding="utf-8")
-            (folder / "scripts" / "behavior.py").write_text(self.script.rstrip() + "\\n", encoding="utf-8")
+            (folder / "character.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            (folder / "scripts" / "behavior.py").write_text(self.script.rstrip() + "\n", encoding="utf-8")
             (folder / "README.txt").write_text(README, encoding="utf-8")
-            messagebox.showinfo("Export complete", f"Created character folder:\\n{folder}", parent=self.root)
+            messagebox.showinfo("Export complete", f"Created character folder:\n{folder}", parent=self.root)
         except Exception as exc:
             messagebox.showerror("Export failed", str(exc), parent=self.root)
 
