@@ -75,7 +75,7 @@
   function nnForward(brain,features){const h=brain.w1.map((row,i)=>Math.tanh(row.reduce((v,w,j)=>v+w*features[j],brain.b1[i])));const o=brain.w2.map((row,i)=>Math.tanh(row.reduce((v,w,j)=>v+w*h[j],brain.b2[i])));brain.last={h,o};return o}
   function nnLearn(brain,reward){if(!brain.last)return;const {h,o}=brain.last,rate=.012*clamp(reward,-1,1);for(let i=0;i<3;i++){const grad=(1-o[i]*o[i])*rate;for(let j=0;j<8;j++)brain.w2[i][j]=clamp(brain.w2[i][j]+grad*h[j],-2,2);brain.b2[i]=clamp(brain.b2[i]+grad,-2,2)}brain.last=null}
   function seedCast(){CAST.forEach(d=>createFighter(d));selectedFighter=fighters[0];renderCastRoster()}
-  function renderCastRoster(){let el=$('castRoster');el.innerHTML=CAST.map(d=>{let f=fighters.find(x=>x.id===d[0]);return '<button class="cast-chip '+(f&&f.active?'active':'off')+' '+(selectedFighter&&selectedFighter.id===d[0]?'selected':'')+'" data-cast="'+d[0]+'"><i class="swatch" style="background:'+d[2]+'"></i>'+d[1]+'</button>'}).join('');el.querySelectorAll('[data-cast]').forEach(b=>b.onclick=()=>{let d=CAST.find(x=>x[0]===b.dataset.cast),f=fighters.find(x=>x.id===d[0]);if(!f)f=createFighter(d);else{f.active=true;f.hp=f.maxHp}selectedFighter=f;renderCastRoster();renderFighterProfile();draw()});$('castCount').textContent=fighters.filter(f=>f.active).length+' active'}
+  function renderCastRoster(){let el=$('castRoster');const roster=[...CAST,...fighters.filter(f=>f.id.startsWith('custom_')).map(f=>[f.id,f.name,f.color])];el.innerHTML=roster.map(d=>{let f=fighters.find(x=>x.id===d[0]);return '<button class="cast-chip '+(f&&f.active?'active':'off')+' '+(selectedFighter&&selectedFighter.id===d[0]?'selected':'')+'" data-cast="'+d[0]+'"><i class="swatch" style="background:'+d[2]+'"></i>'+d[1]+'</button>'}).join('');el.querySelectorAll('[data-cast]').forEach(b=>b.onclick=()=>{let f=fighters.find(x=>x.id===b.dataset.cast);if(!f){const d=CAST.find(x=>x[0]===b.dataset.cast);if(d)f=createFighter(d)}if(f){f.active=true;f.hp=f.maxHp;selectedFighter=f;renderCastRoster();renderFighterProfile();draw()}});$('castCount').textContent=fighters.filter(f=>f.active).length+' active'}
   function renderFighterProfile(){
     let f=selectedFighter;if(!f)return;
     const targetOptions=fighters.filter(x=>x.active&&x!==f).map(x=>'<option value="'+x.id+'" '+(f.targetId===x.id?'selected':'')+'>'+x.name+' · Team '+(x.team?'Blue':'Orange')+'</option>').join('');
@@ -191,7 +191,11 @@
     if(f.effect>0){ctx.strokeStyle=f.color;ctx.globalAlpha=.65;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,-25,18+(1-f.effect)*15,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
     ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.lineWidth=line;
     if(f.model==='pixel')ctx.scale(.78,.78);else if(f.model==='rough')ctx.scale(1.08,1.08);
-    if(f.model==='pixel'){
+    if(f.customDrawing){
+      ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=3.2;
+      for(const path of f.customDrawing.paths){if(path.length<2)continue;ctx.beginPath();path.forEach((p,i)=>{const x=(p.x-120)*.22,y=(p.y-20)*.22-39;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+      ctx.beginPath();ctx.arc(0,-39,7.2,0,Math.PI*2);ctx.stroke();
+    }else if(f.model==='pixel'){
       ctx.lineCap='square';ctx.lineJoin='miter';ctx.lineWidth=4;
       ctx.beginPath();ctx.moveTo(0,-30+bob);ctx.lineTo(0,-11);ctx.moveTo(0,-24+bob);ctx.lineTo(-8,-17);ctx.lineTo(-8,-12);ctx.moveTo(0,-24+bob);ctx.lineTo(8,-17);ctx.lineTo(8,-12);ctx.moveTo(0,-11);ctx.lineTo(-5+walk,-1);ctx.moveTo(0,-11);ctx.lineTo(5-walk,-1);ctx.stroke();
     }else if(f.model==='rough'){
@@ -442,7 +446,36 @@
   $('aiMode').onchange=e=>{autoBattle=e.target.value==='battle';showToast('AI mode: '+e.target.options[e.target.selectedIndex].text)};
   $('attackBtn').onclick=()=>selectedFighter&&fighterAttack(selectedFighter,enemyOf(selectedFighter));
   $('addTeamBtn').onclick=()=>{const id=nextTeamId++;teams.push({id,name:'Team '+id,color:'#6b9e85'});renderTeams()};
-  $('addFighterBtn').onclick=()=>{const t=teams[0],f=createFighter(['custom_'+Date.now(),'Custom Figure',t.color,'solid',false,100,t.id]);selectedFighter=f;renderCastRoster();renderFighterProfile()};
+  const limbCanvas=$('limbCanvas'),limbCtx=limbCanvas.getContext('2d');let limbPaths=[],activeLimbPath=null;
+  function paintLimbEditor(){
+    limbCtx.clearRect(0,0,240,200);limbCtx.fillStyle='#f7f9fc';limbCtx.fillRect(0,0,240,200);
+    limbCtx.save();limbCtx.strokeStyle='#aab7c7';limbCtx.globalAlpha=.48;limbCtx.lineWidth=3;limbCtx.setLineDash([4,4]);limbCtx.lineCap='round';
+    limbCtx.beginPath();limbCtx.arc(120,20,9,0,Math.PI*2);limbCtx.moveTo(120,30);limbCtx.lineTo(120,115);limbCtx.moveTo(120,48);limbCtx.lineTo(76,86);limbCtx.moveTo(120,48);limbCtx.lineTo(164,86);limbCtx.moveTo(120,115);limbCtx.lineTo(88,185);limbCtx.moveTo(120,115);limbCtx.lineTo(152,185);limbCtx.stroke();limbCtx.restore();
+    limbCtx.strokeStyle=$('customFigureColor').value;limbCtx.lineWidth=4;limbCtx.lineCap='round';limbCtx.lineJoin='round';
+    for(const path of limbPaths){if(path.length<2)continue;limbCtx.beginPath();path.forEach((p,i)=>i?limbCtx.lineTo(p.x,p.y):limbCtx.moveTo(p.x,p.y));limbCtx.stroke()}
+    if(activeLimbPath&&activeLimbPath.length>1){limbCtx.beginPath();activeLimbPath.forEach((p,i)=>i?limbCtx.lineTo(p.x,p.y):limbCtx.moveTo(p.x,p.y));limbCtx.stroke()}
+    $('limbCount').textContent=limbPaths.length+(limbPaths.length===1?' stroke':' strokes');
+  }
+  function openFigureEditor(){limbPaths=[];activeLimbPath=null;$('customFigureName').value='My Figure';$('customFigureColor').value=teams[0]?.color||'#8fc9ff';$('figureEditor').hidden=false;paintLimbEditor();$('customFigureName').focus()}
+  function closeFigureEditor(){$('figureEditor').hidden=true;activeLimbPath=null}
+  function limbPoint(e){const r=limbCanvas.getBoundingClientRect();return{x:clamp((e.clientX-r.left)*240/r.width,0,240),y:clamp((e.clientY-r.top)*200/r.height,0,200)}}
+  limbCanvas.addEventListener('pointerdown',e=>{e.preventDefault();limbCanvas.setPointerCapture(e.pointerId);activeLimbPath=[limbPoint(e)];paintLimbEditor()});
+  limbCanvas.addEventListener('pointermove',e=>{if(!activeLimbPath)return;const p=limbPoint(e),last=activeLimbPath[activeLimbPath.length-1];if(Math.hypot(p.x-last.x,p.y-last.y)>1.5){activeLimbPath.push(p);paintLimbEditor()}});
+  limbCanvas.addEventListener('pointerup',()=>{if(activeLimbPath){if(activeLimbPath.length>1)limbPaths.push(activeLimbPath);activeLimbPath=null;paintLimbEditor()}});
+  limbCanvas.addEventListener('pointercancel',()=>{activeLimbPath=null;paintLimbEditor()});
+  $('customFigureColor').addEventListener('input',paintLimbEditor);
+  $('undoLimb').onclick=()=>{limbPaths.pop();paintLimbEditor()};$('clearLimbs').onclick=()=>{limbPaths=[];paintLimbEditor()};
+  $('closeFigureEditor').onclick=closeFigureEditor;$('cancelFigure').onclick=closeFigureEditor;
+  $('figureEditor').addEventListener('click',e=>{if(e.target===$('figureEditor'))closeFigureEditor()});
+  $('createCustomFigure').onclick=()=>{
+    const name=$('customFigureName').value.trim()||'Custom Figure';
+    if(!limbPaths.length){showToast('Draw at least one limb first');return}
+    const team=teams[0],color=$('customFigureColor').value,id='custom_'+Date.now();
+    const f=createFighter([id,name,color,'solid',false,100,team.id]);
+    f.customDrawing={paths:limbPaths.map(path=>path.map(p=>({x:p.x,y:p.y})))};
+    selectedFighter=f;closeFigureEditor();renderCastRoster();renderFighterProfile();draw();showToast(name+' added to the cast');
+  };
+  $('addFighterBtn').textContent='+ Custom figure';$('addFighterBtn').onclick=openFigureEditor;
   $('skillBtn').onclick=()=>fighterSkill(selectedFighter);
   $('jumpBtn').onclick=()=>{if(selectedFighter){selectedFighter.vy=-10;selectedFighter.vx+=selectedFighter.facing*4}};
   $('healBtn').onclick=()=>{if(selectedFighter){selectedFighter.hp=selectedFighter.maxHp;selectedFighter.active=true;renderCastRoster();renderFighterProfile()}};
