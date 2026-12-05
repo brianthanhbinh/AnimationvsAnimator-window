@@ -274,7 +274,7 @@
   function draw(){drawWorld()}
   function update(dt){
     if(paused)return;
-    gameTime+=dt*5.5;if(gameTime>=1440){gameTime-=1440;day++;feed('🌅','A new morning','The valley wakes up for another day.')}
+    gameTime+=dt*5.5;if(gameTime>=1440){gameTime-=1440;day++;feed('🌅','A new morning','The city wakes up for another day.')}
     updateFighters(dt);
     for(const r of residents){
       r.phase+=dt*5;r.timer-=dt;
