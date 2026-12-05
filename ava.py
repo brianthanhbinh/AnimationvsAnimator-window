@@ -1952,9 +1952,14 @@ class StickmanPet:
             self.vy = -min(16.0, 7.5 + dmg * 0.18)
             self.state_timer = min(1.2, 0.65 + dmg * 0.01)
         else:
-            self.vx = away_dir * min(12.0, 4.0 + dmg * 0.25)
-            self.x += self.vx
-            self.phase += 0.6
+            # Even light hits should interrupt the current action and produce
+            # a visible flinch/fall response instead of silently nudging the stick.
+            self.state = "hit_fall"
+            self.vx = away_dir * min(8.0, 3.5 + dmg * 0.18)
+            self.vy = -min(5.0, 2.2 + dmg * 0.08)
+            self.fall_tilt = max(self.fall_tilt, 0.18)
+            self.state_timer = 0.0
+            self.phase += 1.0
 
     def update(
         self,
