@@ -93,6 +93,7 @@
   }
   function hitFighter(t,n,src){
     if(!t||(!residents.includes(t)&&!t.active))return;
+    if(t.shieldUntil&&t.shieldUntil>performance.now())n*=.25;
     t.hp=Math.max(0,t.hp-n);t.stun=.2;t.effect=.55;t.vx+=(src.x<t.x?1:-1)*3;
     burstFX(t.x,t.y-24,t.color||'#aab5b1',1);
     if(t.hp<=0){if('active' in t)t.active=false;if(src)src.wins++;if(residents.includes(t)){feed('✦',t.name+' was defeated','The resident will recover later.');setTimeout(()=>{t.hp=t.maxHp;t.x=rand(80,WORLD.w-80);t.y=rand(550,WORLD.h-50);chooseTarget(t)},5000)}else{feed('✦',(src?src.name+' won':'Fighter disabled'),t.name+' can be summoned again.');renderCastRoster();if(selectedFighter===t){selectedFighter=src||fighters.find(x=>x.active);renderFighterProfile()}}}
