@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101b1b"><title>AVA Character Builder</title>
+<link rel="stylesheet" href="character-builder.css">
+</head>
+<body>
+<header class="top"><a href="index.html">← Back to AVAW</a><div><b>AVA CHARACTER BUILDER</b><span>DRAW · SCRIPT · EXPORT</span></div><button id="exportBtn" class="primary">Export character folder</button></header>
+<main class="layout">
+<aside class="panel settings">
+<h2>Character</h2>
+<label>Name<input id="charName" value="My Stickman" maxlength="32"></label>
+<label>ID<input id="charId" value="my-stickman" maxlength="40"></label>
+<div class="two"><label>Color<input id="charColor" type="color" value="#8fc9ff"></label><label>Model<select id="charModel"><option value="hollow">Hollow</option><option value="solid">Solid</option><option value="pixel">Pixel</option></select></label></div>
+<label>Max HP <input id="charHp" type="number" min="1" max="10000" value="100"></label>
+<label>Move speed <input id="moveSpeed" type="number" min="0" max="100" step=".1" value="2.4"></label>
+<label>Preferred range <input id="preferredRange" type="number" min="0" max="1000" value="90"></label>
+<label>Attack range <input id="attackRange" type="number" min="0" max="1000" value="42"></label>
+<hr><h2>Ability script</h2>
+<label>Ability name<input id="skillName" value="Special"></label>
+<label>Cooldown (seconds)<input id="skillCooldown" type="number" min=".5" max="120" step=".5" value="6"></label>
+<p class="hint">Add actions in JSON. The game accepts damage_target, heal_self, heal_team, dash_to_target, area_damage and shield.</p>
+<textarea id="skillCode" spellcheck="false">{
+  "actions": [
+    { "type": "dash_to_target", "amount": 0 },
+    { "type": "area_damage", "amount": 18, "radius": 120, "color": "#8fc9ff" },
+    { "type": "shield", "amount": 2500, "color": "#8fc9ff" }
+  ]
+}</textarea>
+<div class="row"><button id="formatScript">Format JSON</button><button id="validateScript">Validate</button></div>
+<div id="scriptStatus" class="status" aria-live="polite"></div>
+</aside>
+<section class="workspace">
+<div class="workspace-head"><div><small>DRAWING WORKSHOP</small><h1 id="activePartTitle">Head</h1></div><div class="tools">
+<select id="partSelect" aria-label="Body part"><option value="head">Head</option><option value="torso">Torso</option><option value="upperArmL">Left upper arm</option><option value="forearmL">Left forearm</option><option value="upperArmR">Right upper arm</option><option value="forearmR">Right forearm</option><option value="thighL">Left thigh</option><option value="lowerLegL">Left lower leg</option><option value="thighR">Right thigh</option><option value="lowerLegR">Right lower leg</option><option value="extra">Extra detail</option></select>
+<select id="drawTool"><option value="pen">Pen</option><option value="eraser">Eraser</option></select>
+<input id="brushColor" type="color" value="#8fc9ff" aria-label="Brush color"><input id="brushSize" type="range" min="1" max="36" value="5" aria-label="Brush size">
+<button id="undoBtn">Undo</button><button id="clearBtn">Clear part</button>
+</div></div>
+<div class="canvas-stage"><canvas id="drawCanvas" width="500" height="500"></canvas><div class="canvas-note">Transparent canvas · draw with mouse or touch</div></div>
+<div class="transform panel"><b>Part placement</b><label>X <input id="partX" type="range" min="-180" max="180" value="0"></label><label>Y <input id="partY" type="range" min="-180" max="180" value="0"></label><label>Rotate <input id="partRotation" type="range" min="-180" max="180" value="0"></label><label>Scale <input id="partScale" type="range" min="20" max="250" value="100"></label></div>
+</section>
+<aside class="panel preview-panel"><h2>Assembled character</h2><canvas id="previewCanvas" width="420" height="520"></canvas><div id="partList" class="part-list"></div><p class="hint">Each body part has its own transparent drawing layer. Select a part to draw and adjust its placement.</p><div id="exportStatus" class="status" aria-live="polite"></div></aside>
+</main>
+<script src="character-builder.js"></script>
+</body></html>
