@@ -29,3 +29,20 @@ body{background:radial-gradient(ellipse at 50% -25%,#293a4b 0,transparent 55%),#
 .target-control select{width:100%;min-width:0;background:#253546;color:#edf2f7;border:1px solid #50677e;border-radius:7px;padding:9px 10px;font:600 11px 'DM Sans',sans-serif;outline:none}
 .target-control select:focus{border-color:#f0c75e;box-shadow:0 0 0 2px #f0c75e33}
 .target-control small{color:#aab7c5;font-size:9px;line-height:1.5}
+
+/* Digital-space presentation */
+:root{--bg:#0c1220;--panel:#151d2d;--panel2:#1d2940;--line:#33445f;--text:#edf4ff;--muted:#aab8ce;--gold:#8fc9ff;--mint:#8fc9ff}
+body{background:radial-gradient(ellipse at 50% -30%,#263c65 0,transparent 58%),#0c1220}
+.sidebar,.world-panel{background:linear-gradient(155deg,#1b2940,#111a2b);border-color:#354968}
+.canvas-wrap{background:#111a2d}
+.cast-controlbar{background:#111b2d;border-bottom-color:#354968}
+.cast-chip{background:#202e47;border-color:#425777;color:#eaf2ff}
+.cast-chip.active{background:#2a4161;border-color:#82bfff}
+.cast-chip.selected{outline-color:#b4dcff}
+.stat-card,.profile-card,.tip-card,.create-card{background:#1d2a40;border-color:#3a4d6a}
+.filter{background:#202e47;border-color:#425777}
+.filter.active{background:#8fc9ff;color:#142034;border-color:#8fc9ff}
+.search-box{background:#111b2d;border-color:#425777}
+.resident-row:hover,.resident-row.selected{background:#293d5a;border-color:#4b6a92}
+.profile-badge,.stat-card strong{color:#a8d5ff}
+.world-footer{color:#aabbd3}
