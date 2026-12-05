@@ -3124,12 +3124,22 @@ def on_ability(character, world, target):
         p=current.get(); undo[p].append(layers[p].copy())
         layers[p]=Image.new("RGBA",(size,size),(0,0,0,0)); refresh_canvas(); refresh_preview()
 
-    ttk.Button(bar,text="Color",command=choose_color).pack(side="left",padx=3)
-    ttk.Checkbutton(bar,text="Eraser",variable=erase).pack(side="left",padx=3)
-    ttk.Label(bar,text="Brush").pack(side="left",padx=(8,2))
-    ttk.Scale(bar,from_=1,to=32,variable=brush,orient="horizontal",length=90).pack(side="left")
-    ttk.Button(bar,text="Undo",command=undo_part).pack(side="left",padx=3)
-    ttk.Button(bar,text="Clear",command=clear_part).pack(side="left")
+    # Keep drawing controls in a dedicated, clearly visible tool strip.
+    # Splitting controls over two rows prevents them disappearing off-screen
+    # when the builder is embedded in the main notebook.
+    tools = ttk.LabelFrame(left, text="Drawing tools", padding=(8, 6))
+    tools.pack(fill="x", pady=(0, 8))
+    tool_row = ttk.Frame(tools)
+    tool_row.pack(fill="x")
+    ttk.Button(tool_row, text="Brush", command=lambda: erase.set(False)).pack(side="left", padx=3)
+    ttk.Button(tool_row, text="Eraser", command=lambda: erase.set(True)).pack(side="left", padx=3)
+    ttk.Button(tool_row, text="Pick color", command=choose_color).pack(side="left", padx=3)
+    ttk.Label(tool_row,text="Brush size").pack(side="left",padx=(10,2))
+    ttk.Scale(tool_row,from_=1,to=32,variable=brush,orient="horizontal",length=120).pack(side="left")
+    tool_row2 = ttk.Frame(tools)
+    tool_row2.pack(fill="x", pady=(5, 0))
+    ttk.Button(tool_row2,text="Undo",command=undo_part).pack(side="left",padx=3)
+    ttk.Button(tool_row2,text="Clear layer",command=clear_part).pack(side="left",padx=3)
     canvas=tk.Canvas(left,width=size,height=size,bg="#303846",highlightthickness=2,highlightbackground="#718096")
     canvas.pack(anchor="nw"); refs["canvas"]=canvas
     canvas.bind("<ButtonPress-1>",start_stroke); canvas.bind("<B1-Motion>",paint)
@@ -3146,6 +3156,15 @@ def on_ability(character, world, target):
     ttk.Label(right,text="Assembled preview",font=("Segoe UI",11,"bold")).pack(anchor="w")
     preview=ttk.Label(right); preview.pack(anchor="w",pady=5); refs["preview"]=preview
     ttk.Button(right,text="Refresh preview",command=refresh_preview).pack(anchor="w")
+    ttk.Button(
+        right,
+        text="Use",
+        command=lambda: messagebox.showinfo(
+            "Use custom character",
+            "This design is ready to export, but the current AVA runtime does not yet load custom Builder characters as live stickmen. Use Export character folder to save it; the Use-to-summon feature still needs runtime integration.",
+            parent=win,
+        ),
+    ).pack(fill="x", pady=(6, 4))
     ttk.Separator(right).pack(fill="x",pady=10)
 
     def edit_script():
