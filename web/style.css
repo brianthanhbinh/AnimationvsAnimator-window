@@ -90,3 +90,5 @@ body{background:radial-gradient(ellipse at 50% -30%,#263c65 0,transparent 58%),#
 
 /* Built-in character pack folder importer */
 .team-manager-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.team-manager-head button{background:#253546;color:#edf2f7;border:1px solid #50677e;border-radius:7px;padding:6px 8px;font-size:10px;cursor:pointer}.team-manager-head button:hover{border-color:#f0c75e;color:#f0c75e}.character-import-status{flex-basis:100%;font-size:9px;line-height:1.4;color:#aebdca;min-height:12px}
+
+.team-manager-head .manager-link-button{display:inline-block;text-decoration:none;background:#263c48;border:1px solid #456171;color:#e8eef3;border-radius:7px;padding:6px 9px;font-size:10px}.team-manager-head .manager-link-button:hover{border-color:#d4a84d;color:#f3d28c}
