@@ -20,18 +20,8 @@
   const lastNames=['Pebble','Willow','Brook','Fern','Cloud','Maple','Morrow','Bramble','Sunny','Thistle','Meadow','River','Pine','Clover','Dawn','Wren'];
   const roleKeys=Object.keys(roles);
   const residents=[];
-  const spawnZones=[
-    // Four established city sectors.
-    {id:0,x:25,y:535,w:700,h:200},
-    {id:1,x:790,y:535,w:1050,h:200},
-    {id:2,x:25,y:760,w:700,h:490},
-    {id:3,x:790,y:760,w:1050,h:490},
-    // New outskirts: suburbs, lakeside homes, farms and woodland.
-    {id:4,x:2020,y:650,w:1050,h:520},
-    {id:5,x:250,y:1450,w:1250,h:700},
-    {id:6,x:1950,y:1450,w:1100,h:700},
-    {id:7,x:2150,y:70,w:900,h:470}
-  ];
+  // One continuous world; the zone lookup is descriptive, never a movement boundary.
+  const spawnZones=[{id:0,x:0,y:0,w:WORLD.w,h:WORLD.h}];
   const camera={x:0,y:0,zoom:1};
   let selected=null,paused=false,gameTime=8*60,day=1,filter='all',search='',last=0,drag=null,toastTimer=0,feedEvents=[];
   const rand=(a,b)=>a+Math.random()*(b-a);
@@ -45,15 +35,22 @@
     residents.push(r);chooseTarget(r);return r;
   }
   function chooseTarget(r){
-    const d=spawnZones.find(x=>x.id===r.zoneId)||zoneAt(r.x,r.y);
     const roll=Math.random();
-    if(roll<.28){r.activity='socializing';const friends=residents.filter(x=>x!==r&&x.zoneId===r.zoneId);const friend=friends.length?pick(friends):r;r.targetX=friend.x+rand(-24,24);r.targetY=friend.y+rand(-24,24)}
-    else if(roll<.54){r.activity='working';r.targetX=rand(d.x+50,d.x+d.w-50);r.targetY=rand(d.y+50,d.y+d.h-50)}
-    else if(roll<.76){r.activity='relaxing';r.targetX=rand(d.x+50,d.x+d.w-50);r.targetY=rand(d.y+50,d.y+d.h-50)}
-    else{r.activity='wandering';r.targetX=rand(d.x+30,d.x+d.w-30);r.targetY=rand(d.y+30,d.y+d.h-30)}
-    r.timer=rand(3,9);
+    if(roll<.24){
+      r.activity='socializing';
+      const friends=residents.filter(x=>x!==r&&Math.hypot(x.x-r.x,x.y-r.y)<260);
+      const friend=friends.length?pick(friends):null;
+      r.targetX=friend?friend.x+rand(-35,35):rand(45,WORLD.w-45);
+      r.targetY=friend?friend.y+rand(-35,35):rand(45,WORLD.h-45);
+    }else if(roll<.48){
+      r.activity='working';r.targetX=clamp(r.x+rand(-420,420),45,WORLD.w-45);r.targetY=clamp(r.y+rand(-320,320),45,WORLD.h-45);
+    }else if(roll<.7){
+      r.activity='relaxing';r.targetX=rand(45,WORLD.w-45);r.targetY=rand(45,WORLD.h-45);
+    }else{
+      r.activity='wandering';r.targetX=clamp(r.x+rand(-700,700),45,WORLD.w-45);r.targetY=clamp(r.y+rand(-520,520),45,WORLD.h-45);
+    }
+    r.timer=rand(5,13);
   }
-  
   const CAST=[
     ['tsc','The Second Coming','#ff6600','hollow',true,150,0],
     ['tco','The Chosen One','#000000','hollow',true,170,1],
@@ -325,7 +322,8 @@
   }
   function drawOutskirts(){
     // East: low hills, a lake, a riverside road and scattered suburbs.
-    ctx.fillStyle='#a9c68f';ctx.fillRect(1900,0,1300,1320);
+    // Organic terrain transition instead of a rectangular region boundary.
+    ctx.fillStyle='#a9c68f';ctx.beginPath();ctx.moveTo(1780,0);ctx.bezierCurveTo(2140,90,1980,340,2180,520);ctx.bezierCurveTo(2360,720,2080,920,2250,1320);ctx.lineTo(3200,1320);ctx.lineTo(3200,0);ctx.closePath();ctx.fill();
     ctx.fillStyle='#b9cb9a';ctx.beginPath();ctx.moveTo(1900,0);ctx.quadraticCurveTo(2260,180,2130,430);ctx.quadraticCurveTo(2050,620,1900,690);ctx.closePath();ctx.fill();
     ctx.fillStyle='#8eaf83';ctx.beginPath();ctx.moveTo(2780,0);ctx.quadraticCurveTo(3150,210,3200,510);ctx.lineTo(3200,0);ctx.closePath();ctx.fill();
     // Lake and its sandy shore.
@@ -342,7 +340,8 @@
     // Northern woodland.
     for(let i=0;i<36;i++){const x=2020+(i*173)%1160,y=35+(i*97)%115;drawTree(x,y,.65+(i%4)*.12)}
     // South: farmland, orchards, a winding river and a small rural settlement.
-    ctx.fillStyle='#b5c88e';ctx.fillRect(0,1320,1900,980);
+    // Fields blend into the shared landscape along an irregular natural edge.
+    ctx.fillStyle='#b5c88e';ctx.beginPath();ctx.moveTo(0,1270);ctx.bezierCurveTo(420,1340,610,1250,980,1335);ctx.bezierCurveTo(1300,1410,1530,1260,1900,1340);ctx.bezierCurveTo(2250,1420,2650,1270,3200,1360);ctx.lineTo(3200,2300);ctx.lineTo(0,2300);ctx.closePath();ctx.fill();
     for(let row=0;row<7;row++)for(let col=0;col<8;col++){
       const x=35+col*225,y=1370+row*125;
       ctx.fillStyle=(row+col)%3===0?'#d2c58d':(row+col)%3===1?'#a5bd7d':'#c2c98b';
@@ -393,7 +392,7 @@
     gameTime+=dt*5.5;if(gameTime>=1440){gameTime-=1440;day++;feed('🌅','A new morning','The city wakes up for another day.')}
     updateFighters(dt);
     for(const r of residents){
-      r.phase+=dt*5;r.timer-=dt;
+      r.phase+=dt*5;r.timer-=dt;r.zoneId=zoneAt(r.x,r.y).id;
       if(r.timer<=0||Math.hypot(r.targetX-r.x,r.targetY-r.y)<8)chooseTarget(r);
       const dx=r.targetX-r.x,dy=r.targetY-r.y,dist=Math.hypot(dx,dy)||1;
       const pace=r.activity==='relaxing'?12:r.activity==='working'?20:27;
@@ -435,18 +434,13 @@
     camera.zoom=z;camera.x=wrap.clientWidth/2-x*z;camera.y=wrap.clientHeight/2-y*z;
     $('zoomLabel').textContent=Math.round(z*100)+'%';draw();
   }
-  function center(){focusMap(950,660,1)}
-  function exploreAll(){
-    const z=Math.min((wrap.clientWidth-32)/WORLD.w,(wrap.clientHeight-32)/WORLD.h);
-    focusMap(WORLD.w/2,WORLD.h/2,clamp(z,.12,.8));
-  }
-  function exploreOutskirts(){focusMap(2440,1120,.48)}
+  function center(){focusMap(WORLD.w/2,WORLD.h/2,Math.min((wrap.clientWidth-32)/WORLD.w,(wrap.clientHeight-32)/WORLD.h)*.96)}
   function pointerPos(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
   canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('pointerdown',e=>{const p=pointerPos(e),wp=worldPoint(p.x,p.y);const moveFighter=selectedFighter&&selectedFighter.active&&Math.hypot(selectedFighter.x-wp.x,selectedFighter.y-wp.y)<42;drag={startX:p.x,startY:p.y,cx:camera.x,cy:camera.y,moved:false,button:e.button,worldStart:wp,moveFighter};canvas.setPointerCapture(e.pointerId)});
   canvas.addEventListener('pointermove',e=>{if(!drag)return;const p=pointerPos(e),dx=p.x-drag.startX,dy=p.y-drag.startY;if(Math.hypot(dx,dy)>4)drag.moved=true;if(drag.moved){if(drag.moveFighter&&selectedFighter&&selectedFighter.active){selectedFighter.x=clamp(drag.worldStart.x+dx/camera.zoom,45,WORLD.w-45);selectedFighter.y=clamp(drag.worldStart.y+dy/camera.zoom,45,WORLD.h-45)}else{camera.x=drag.cx+dx;camera.y=drag.cy+dy}draw();wrap.classList.add('dragging')}});
   canvas.addEventListener('pointerup',e=>{if(!drag)return;const p=pointerPos(e);if(!drag.moved){const wp=worldPoint(p.x,p.y);let hit=null,best=34/(camera.zoom*camera.zoom);for(let f of fighters){if(!f.active)continue;let d=Math.hypot(f.x-wp.x,f.y-25-wp.y);if(d<best){best=d;hit=f}}if(hit){selectedFighter=hit;renderFighterProfile();renderCastRoster();if(drag.button===2){hit.vy=-9;hit.vx+=hit.facing*5}else showToast('Selected '+hit.name)}else{let near=null,bd=25/(camera.zoom*camera.zoom);for(let r of residents){let d=Math.hypot(r.x-wp.x,r.y-16-wp.y);if(d<bd){bd=d;near=r}}if(near)select(near);else if(drag.button===0&&selectedFighter)fighterAttack(selectedFighter,enemyOf(selectedFighter))}}else if(selectedFighter&&selectedFighter.active){selectedFighter.x=clamp(drag.worldStart.x+(p.x-drag.startX)/camera.zoom,45,WORLD.w-45);selectedFighter.y=clamp(drag.worldStart.y+(p.y-drag.startY)/camera.zoom,45,WORLD.h-45);selectedFighter.vx=0}drag=null;wrap.classList.remove('dragging');draw()});
   $('zoomIn').onclick=()=>zoom(1.15);$('zoomOut').onclick=()=>zoom(.87);$('centerBtn').onclick=center;
-  $('cityBtn').onclick=center;$('outskirtsBtn').onclick=exploreOutskirts;$('exploreBtn').onclick=exploreAll;
+
   $('pauseBtn').onclick=()=>{paused=!paused;$('pauseBtn').innerHTML=paused?'▶ <span>Resume</span>':'Ⅱ <span>Pause</span>';$('worldState').textContent=paused?'SIMULATION PAUSED':'WORLD SIMULATION'};
   $('aiMode').onchange=e=>{autoBattle=e.target.value==='battle';showToast('AI mode: '+e.target.options[e.target.selectedIndex].text)};
   $('attackBtn').onclick=()=>selectedFighter&&fighterAttack(selectedFighter,enemyOf(selectedFighter));
