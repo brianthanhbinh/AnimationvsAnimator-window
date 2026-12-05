@@ -77,7 +77,7 @@
     ['bob','Bob','#282828','solid',false,100,0]
   ];
   const fighters=[];let selectedFighter=null,autoBattle=true;
-  function createFighter(d){let [id,name,color,model,special,hp,team]=d,old=fighters.find(f=>f.id===id);if(old){old.active=true;old.hp=old.maxHp;return old}let f={id,name,color,model,special,maxHp:hp,hp,x:780+rand(-130,130),y:610+rand(-90,90),vx:0,phase:rand(0,6),facing:1,active:true,team,cooldown:0,skillCooldown:rand(1,3),effect:0,stun:0,wins:0,brain:newBrain(),lastEnemyHp:null,lastSelfHp:hp};fighters.push(f);return f}
+  function createFighter(d){let [id,name,color,model,special,hp,team]=d,old=fighters.find(f=>f.id===id);if(old){old.active=true;old.hp=old.maxHp;return old}let f={id,name,color,model,special,maxHp:hp,hp,x:(team===0?520:1320)+rand(-110,110),y:620+rand(-150,150),vx:0,phase:rand(0,6),facing:1,active:true,team,cooldown:0,skillCooldown:rand(1,3),effect:0,stun:0,wins:0,brain:newBrain(),lastEnemyHp:null,lastSelfHp:hp};fighters.push(f);return f}
   function newBrain(){return{w1:Array.from({length:8},()=>Array.from({length:6},()=>Math.random()*.8-.4)),b1:Array.from({length:8},()=>Math.random()*.2-.1),w2:Array.from({length:3},()=>Array.from({length:8},()=>Math.random()*.7-.35)),b2:[0,0,0],last:null}}
   function nnForward(brain,features){const h=brain.w1.map((row,i)=>Math.tanh(row.reduce((v,w,j)=>v+w*features[j],brain.b1[i])));const o=brain.w2.map((row,i)=>Math.tanh(row.reduce((v,w,j)=>v+w*h[j],brain.b2[i])));brain.last={h,o};return o}
   function nnLearn(brain,reward){if(!brain.last)return;const {h,o}=brain.last,rate=.012*clamp(reward,-1,1);for(let i=0;i<3;i++){const grad=(1-o[i]*o[i])*rate;for(let j=0;j<8;j++)brain.w2[i][j]=clamp(brain.w2[i][j]+grad*h[j],-2,2);brain.b2[i]=clamp(brain.b2[i]+grad,-2,2)}brain.last=null}
@@ -94,11 +94,12 @@
     ctx.translate(f.x,f.y+Math.sin(f.phase*2)*1.2);
     ctx.scale(f.facing||1,1);
     const bob=Math.sin(f.phase*3)*1.3,walk=Math.sin(f.phase*2.3)*4.5;
-    const ink=f.model==='hollow'?'#242424':f.color;
+    const ink=f.color;
     const line=f.model==='pixel'?4:f.model==='rough'?4.4:3.2;
     if(selectedFighter===f){ctx.strokeStyle='#e8c86a';ctx.lineWidth=1.8;ctx.setLineDash([4,3]);ctx.beginPath();ctx.ellipse(0,-23,17,36,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
     if(f.effect>0){ctx.strokeStyle=f.color;ctx.globalAlpha=.65;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,-25,18+(1-f.effect)*15,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
     ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.lineWidth=line;
+    if(f.model==='pixel')ctx.scale(.78,.78);else if(f.model==='rough')ctx.scale(1.08,1.08);
     if(f.model==='pixel'){
       ctx.lineCap='square';ctx.lineJoin='miter';ctx.lineWidth=4;
       ctx.beginPath();ctx.moveTo(0,-30+bob);ctx.lineTo(0,-11);ctx.moveTo(0,-24+bob);ctx.lineTo(-8,-17);ctx.lineTo(-8,-12);ctx.moveTo(0,-24+bob);ctx.lineTo(8,-17);ctx.lineTo(8,-12);ctx.moveTo(0,-11);ctx.lineTo(-5+walk,-1);ctx.moveTo(0,-11);ctx.lineTo(5-walk,-1);ctx.stroke();
@@ -234,7 +235,7 @@
   }
   function select(r){selected=r||null;if(!r){$('profileCard').innerHTML='<div class="empty-avatar">?</div><h2>Meet someone</h2><p>Choose any stick figure in the world to see what they\'re up to.</p>'}else{
     const role=roles[r.role];$('profileCard').innerHTML='<canvas class="profile-avatar" width="100" height="90"></canvas><h2>'+r.name+'</h2><p>'+role.label+' of '+r.district+'. '+r.name.split(' ')[0]+' is '+role.work+'.</p><div class="profile-tags"><span>'+r.mood+'</span><span>'+r.activity+'</span></div><div class="profile-stats"><div><b>'+Math.round(r.happy)+'%</b><small>Happiness</small></div><div><b>'+Math.round(r.energy)+'%</b><small>Energy</small></div></div>';
-    const c=$('profileCard').querySelector('canvas').getContext('2d');c.translate(50,75);c.scale(2,2);c.strokeStyle='#28352d';c.lineWidth=2.4;c.lineCap='round';c.beginPath();c.moveTo(0,-23);c.lineTo(0,-8);c.moveTo(0,-19);c.lineTo(-8,-11);c.moveTo(0,-19);c.lineTo(8,-11);c.moveTo(0,-8);c.lineTo(-5,0);c.moveTo(0,-8);c.lineTo(5,0);c.stroke();c.fillStyle=r.skin;c.beginPath();c.arc(0,-30,7,0,Math.PI*2);c.fill();c.fillStyle=r.color;c.beginPath();c.arc(0,-14,2.3,0,Math.PI*2);c.fill();
+    const c=$('profileCard').querySelector('canvas').getContext('2d');c.translate(50,75);c.scale(2,2);c.strokeStyle='#28352d';c.lineWidth=2.4;c.lineCap='round';c.beginPath();c.moveTo(0,-23);c.lineTo(0,-8);c.moveTo(0,-19);c.lineTo(-8,-11);c.moveTo(0,-19);c.lineTo(8,-11);c.moveTo(0,-8);c.lineTo(-5,0);c.moveTo(0,-8);c.lineTo(5,0);c.stroke();c.fillStyle=r.color;c.beginPath();c.arc(0,-30,7,0,Math.PI*2);c.fill();c.fillStyle=r.color;c.beginPath();c.arc(0,-14,2.3,0,Math.PI*2);c.fill();
   }renderResidents();draw()}
   function tick(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;update(dt);draw();if(Math.floor(t/500)!==Math.floor((t-dt*1000)/500)){updateHud();if(selected)selectProfileOnly()}requestAnimationFrame(tick)}
   function selectProfileOnly(){if(!selected)return;const p=$('profileCard');const tags=p.querySelector('.profile-tags');if(tags){tags.children[1].textContent=selected.activity;p.querySelectorAll('.profile-stats b')[0].textContent=Math.round(selected.happy)+'%';p.querySelectorAll('.profile-stats b')[1].textContent=Math.round(selected.energy)+'%'}}
