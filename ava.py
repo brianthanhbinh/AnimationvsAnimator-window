@@ -3207,6 +3207,10 @@ def start_control_panel(shared_state):
     root.geometry("1100x760")
     root.minsize(820, 560)
     root.resizable(True, True)
+    try:
+        root.state("zoomed")
+    except tk.TclError:
+        pass
 
     notebook = ttk.Notebook(root)
     notebook.pack(fill="both", expand=True, padx=8, pady=8)
