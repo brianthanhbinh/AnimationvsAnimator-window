@@ -22,3 +22,10 @@ body{background:radial-gradient(ellipse at 50% -25%,#293a4b 0,transparent 55%),#
 .mini-avatar{border-radius:50%;border:1px solid #ffffff55}
 .profile-badge,.stat-card strong{color:#f0c75e}
 @media(max-width:720px){.world-panel{min-height:510px}.canvas-wrap{min-height:410px}}
+
+/* Per-character target assignment controls */
+.target-control{margin-top:14px;padding:11px;border:1px solid #405267;border-radius:9px;background:#172330;display:grid;gap:7px}
+.target-control label{font:700 9px 'DM Mono',monospace;letter-spacing:.12em;color:#f0c75e}
+.target-control select{width:100%;min-width:0;background:#253546;color:#edf2f7;border:1px solid #50677e;border-radius:7px;padding:9px 10px;font:600 11px 'DM Sans',sans-serif;outline:none}
+.target-control select:focus{border-color:#f0c75e;box-shadow:0 0 0 2px #f0c75e33}
+.target-control small{color:#aab7c5;font-size:9px;line-height:1.5}
