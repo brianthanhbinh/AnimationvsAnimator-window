@@ -3342,7 +3342,7 @@ def start_control_panel(shared_state):
     ttk.Label(painter_toolbar, text="Tool").pack(side="left")
     ttk.Combobox(
         painter_toolbar, textvariable=painter_tool,
-        values=("rectangle", "circle"), state="readonly", width=11
+        values=("rectangle", "circle", "triangle", "line", "eraser"), state="readonly", width=11
     ).pack(side="left", padx=5)
 
     def choose_painter_color():
@@ -3378,6 +3378,16 @@ def start_control_panel(shared_state):
                     x, y, x+w, y+h, fill=shape["color"],
                     outline="#ffffff", width=2
                 )
+            elif shape["kind"] == "triangle":
+                painter_canvas.create_polygon(
+                    x + w / 2, y, x + w, y + h, x, y + h,
+                    fill=shape["color"], outline="#ffffff", width=2
+                )
+            elif shape["kind"] == "line":
+                painter_canvas.create_line(
+                    x, y, x+w, y+h, fill=shape["color"], width=8,
+                    capstyle=tk.ROUND
+                )
             else:
                 painter_canvas.create_rectangle(
                     x, y, x+w, y+h, fill=shape["color"],
@@ -3390,9 +3400,21 @@ def start_control_panel(shared_state):
             )
         root.after(45, painter_redraw)
 
+    def painter_erase_at(px, py):
+        with shared_state.lock:
+            shared_state.painter_shapes[:] = [
+                shape for shape in shared_state.painter_shapes
+                if not (shape["x"] <= px <= shape["x"] + shape["w"]
+                        and shape["y"] <= py <= shape["y"] + shape["h"])
+            ]
+
     def painter_press(event):
-        painter_start["point"] = (event.x, event.y)
-        painter_start["preview"] = (event.x, event.y, event.x, event.y)
+        point = painter_clamp(event)
+        if painter_tool.get() == "eraser":
+            painter_erase_at(*point)
+            return
+        painter_start["point"] = point
+        painter_start["preview"] = (point[0], point[1], point[0], point[1])
 
     def painter_clamp(event):
         return (
@@ -3401,33 +3423,51 @@ def start_control_panel(shared_state):
         )
 
     def painter_drag(event):
+        x1, y1 = painter_clamp(event)
+        if painter_tool.get() == "eraser":
+            painter_erase_at(x1, y1)
+            return
         if painter_start["point"] is None:
             return
         x0, y0 = painter_start["point"]
-        x1, y1 = painter_clamp(event)
         painter_start["preview"] = (x0, y0, x1, y1)
 
     def painter_release(event):
-        if painter_start["point"] is None:
+        if painter_tool.get() == "eraser" or painter_start["point"] is None:
             return
         x0, y0 = painter_start["point"]
         x1, y1 = painter_clamp(event)
         painter_start["point"] = None
         painter_start["preview"] = None
-        x, y = min(x0, x1), min(y0, y1)
-        w, h = max(12, abs(x1-x0)), max(12, abs(y1-y0))
+        kind = painter_tool.get()
+        if kind == "line":
+            x, y = x0, y0
+            w, h = x1 - x0, y1 - y0
+            # Give diagonal lines a small but nonzero solid collision area.
+            left, top = min(x0, x1), min(y0, y1)
+            w, h = max(8, abs(w)), max(8, abs(h))
+            x, y = left, top
+        else:
+            x, y = min(x0, x1), min(y0, y1)
+            w, h = max(12, abs(x1-x0)), max(12, abs(y1-y0))
         with shared_state.lock:
             shared_state.painter_shapes.append({
-                "kind": painter_tool.get(), "x": float(x), "y": float(y),
+                "kind": kind, "x": float(x), "y": float(y),
                 "w": float(w), "h": float(h), "vy": 0.0,
                 "color": painter_color["value"], "hit_cooldown": 0.0,
                 "landed": False,
             })
 
+    def undo_painter():
+        with shared_state.lock:
+            if shared_state.painter_shapes:
+                shared_state.painter_shapes.pop()
+
     def clear_painter():
         with shared_state.lock:
             shared_state.painter_shapes.clear()
 
+    ttk.Button(painter_toolbar, text="Undo", command=undo_painter).pack(side="right", padx=4)
     painter_canvas.bind("<ButtonPress-1>", painter_press)
     painter_canvas.bind("<B1-Motion>", painter_drag)
     painter_canvas.bind("<ButtonRelease-1>", painter_release)
