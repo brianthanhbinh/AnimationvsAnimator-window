@@ -2021,7 +2021,7 @@ class StickmanPet:
                         blue = (pixel >> 16) & 255
                         samples.append((0.299 * red + 0.587 * green + 0.114 * blue) / 127.5 - 1.0)
             self._brain_screen_features = samples
-            self._brain_screen_timer = 0.18
+            self._brain_screen_timer = 0.75
 
         enemy_dx = (enemy_target.x - self.x) if enemy_target else 0.0
         enemy_dy = (enemy_target.y - self.y) if enemy_target else 0.0
@@ -3009,7 +3009,7 @@ class SharedState:
         self.quit_requested = False
         self.painter_shapes = []
         self.painter_origin = (0, 0)
-        self.painter_bounds = (0, 0, 0, 0)
+        self.painter_bounds = (0, 0)
 
 
 
@@ -3481,7 +3481,7 @@ def start_control_panel(shared_state):
                 painter_canvas.create_rectangle(
                     x1, y1, x2, y2, outline="#ffffff", dash=(4, 3), width=2
                 )
-        root.after(45, painter_redraw)
+        root.after(80, painter_redraw)
 
     def painter_erase_at(px, py):
         radius = max(4, painter_brush_size.get()) / 2
@@ -3968,6 +3968,7 @@ def main():
     panel_thread.start()
 
     active_pets = {}
+    render_frame = False
     cursor = POINT()
     user32.GetCursorPos(ctypes.byref(cursor))
     prev_cx, prev_cy = cursor.x, cursor.y
@@ -4147,7 +4148,7 @@ def main():
             with shared.lock:
                 painter_shapes = shared.painter_shapes
                 painter_origin_x, painter_origin_y = shared.painter_origin
-                painter_w, painter_h = shared.painter_bounds
+                painter_w, painter_h = shared.painter_bounds[-2:]
                 painter_platforms = []
                 for shape in painter_shapes:
                     shape["hit_cooldown"] = max(0.0, shape.get("hit_cooldown", 0.0) - dt)
@@ -4183,6 +4184,7 @@ def main():
                                     shared.desired_active[cid] = False
                                     shared.killed_by_stickman[cid] = "painter"
                                     shared.last_event_text = f"{cid} was hit by a painter object"
+            render_frame = not render_frame
             for cid, pet in list(active_pets.items()):
                 if cid not in active_pets:
                     continue
@@ -4228,7 +4230,8 @@ def main():
                 if cid in active_pets:
                     with shared.lock:
                         shared.char_hp[cid] = pet.hp
-                    pet.render()
+                    if render_frame:
+                        pet.render()
 
             prev_lmb = lmb_down
             prev_rmb = rmb_down
