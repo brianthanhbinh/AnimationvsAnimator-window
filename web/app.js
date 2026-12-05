@@ -76,18 +76,73 @@
     ['hangman','Hangman','#1e2024','hollow',true,120,1],
     ['bob','Bob','#282828','solid',false,100,0]
   ];
-  const fighters=[];let selectedFighter=null,autoBattle=true;
-  function createFighter(d){let [id,name,color,model,special,hp,team]=d,old=fighters.find(f=>f.id===id);if(old){old.active=true;old.hp=old.maxHp;return old}let f={id,name,color,model,special,maxHp:hp,hp,x:(team===0?520:1320)+rand(-110,110),y:620+rand(-150,150),vx:0,phase:rand(0,6),facing:1,active:true,team,cooldown:0,skillCooldown:rand(1,3),effect:0,stun:0,wins:0,brain:newBrain(),lastEnemyHp:null,lastSelfHp:hp};fighters.push(f);return f}
+  const fighters=[],combatFX=[];let selectedFighter=null,autoBattle=true;
+  function createFighter(d){let [id,name,color,model,special,hp,team]=d,old=fighters.find(f=>f.id===id);if(old){old.active=true;old.hp=old.maxHp;return old}let f={id,name,color,model,special,maxHp:hp,hp,x:(team===0?520:1320)+rand(-110,110),y:620+rand(-150,150),vx:0,phase:rand(0,6),facing:1,active:true,team,targetId:null,cooldown:0,skillCooldown:rand(1,3),effect:0,stun:0,wins:0,brain:newBrain(),lastEnemyHp:null,lastSelfHp:hp};fighters.push(f);return f}
   function newBrain(){return{w1:Array.from({length:8},()=>Array.from({length:6},()=>Math.random()*.8-.4)),b1:Array.from({length:8},()=>Math.random()*.2-.1),w2:Array.from({length:3},()=>Array.from({length:8},()=>Math.random()*.7-.35)),b2:[0,0,0],last:null}}
   function nnForward(brain,features){const h=brain.w1.map((row,i)=>Math.tanh(row.reduce((v,w,j)=>v+w*features[j],brain.b1[i])));const o=brain.w2.map((row,i)=>Math.tanh(row.reduce((v,w,j)=>v+w*h[j],brain.b2[i])));brain.last={h,o};return o}
   function nnLearn(brain,reward){if(!brain.last)return;const {h,o}=brain.last,rate=.012*clamp(reward,-1,1);for(let i=0;i<3;i++){const grad=(1-o[i]*o[i])*rate;for(let j=0;j<8;j++)brain.w2[i][j]=clamp(brain.w2[i][j]+grad*h[j],-2,2);brain.b2[i]=clamp(brain.b2[i]+grad,-2,2)}brain.last=null}
   function seedCast(){CAST.forEach(d=>createFighter(d));selectedFighter=fighters[0];renderCastRoster()}
   function renderCastRoster(){let el=$('castRoster');el.innerHTML=CAST.map(d=>{let f=fighters.find(x=>x.id===d[0]);return '<button class="cast-chip '+(f&&f.active?'active':'off')+' '+(selectedFighter&&selectedFighter.id===d[0]?'selected':'')+'" data-cast="'+d[0]+'"><i class="swatch" style="background:'+d[2]+'"></i>'+d[1]+'</button>'}).join('');el.querySelectorAll('[data-cast]').forEach(b=>b.onclick=()=>{let d=CAST.find(x=>x[0]===b.dataset.cast),f=fighters.find(x=>x.id===d[0]);if(!f)f=createFighter(d);else{f.active=true;f.hp=f.maxHp}selectedFighter=f;renderCastRoster();renderFighterProfile();draw()});$('castCount').textContent=fighters.filter(f=>f.active).length+' active'}
-  function renderFighterProfile(){let f=selectedFighter;if(!f)return;$('profileCard').innerHTML='<div class="empty-avatar" style="background:'+f.color+'">'+f.name[0]+'</div><h2>'+f.name+'</h2><p>Animation vs Animator fighter · '+(f.special?'Special ability':'Standard fighter')+'</p><div class="profile-tags"><span>Team '+(f.team?'Blue':'Orange')+'</span><span>'+(f.active?'Active':'Disabled')+'</span></div><div class="profile-stats"><div><b>'+Math.ceil(f.hp)+'/'+f.maxHp+'</b><small>Health</small></div><div><b>'+f.wins+'</b><small>Wins</small></div></div>'}
-  function enemyOf(f){return fighters.filter(x=>x.active&&x!==f&&x.team!==f.team).sort((a,b)=>Math.hypot(a.x-f.x,a.y-f.y)-Math.hypot(b.x-f.x,b.y-f.y))[0]}
-  function hitFighter(t,n,src){if(!t||!t.active)return;t.hp=Math.max(0,t.hp-n);t.stun=.2;t.effect=.4;t.vx+=(src.x<t.x?1:-1)*3;if(t.hp<=0){t.active=false;if(src)src.wins++;feed('✦',(src?src.name+' won':'Fighter disabled'),t.name+' can be summoned again.');renderCastRoster();if(selectedFighter===t){selectedFighter=src||fighters.find(x=>x.active);renderFighterProfile()}}}
-  function fighterAttack(f,t){if(!f||!f.active||!t||!t.active||f.cooldown>0)return;f.cooldown=.6;f.facing=t.x>=f.x?1:-1;f.effect=.25;hitFighter(t,9+Math.random()*4,f)}
-  function fighterSkill(f){if(!f||!f.active||!f.special||f.skillCooldown>0){showToast('Special is not ready');return}let t=enemyOf(f);f.skillCooldown=5;f.effect=1;if(t)hitFighter(t,f.id==='orange_hollow'?23:16,f);if(f.id==='blue')f.hp=Math.min(f.maxHp,f.hp+20);if(f.id==='green')fighters.filter(x=>x.active&&x.team===f.team).forEach(x=>x.hp=Math.min(x.maxHp,x.hp+12));if(f.id==='purple'){f.vx+=f.facing*12;f.vy=-9}showToast(f.name+' used a special ability');renderFighterProfile()}
+  function renderFighterProfile(){
+    let f=selectedFighter;if(!f)return;
+    const targetOptions=fighters.filter(x=>x.active&&x!==f).map(x=>'<option value="'+x.id+'" '+(f.targetId===x.id?'selected':'')+'>'+x.name+' · Team '+(x.team?'Blue':'Orange')+'</option>').join('');
+    const targetLabel=f.targetId==='none'?'No target':f.targetId?((fighters.find(x=>x.id===f.targetId)||{}).name||'Unavailable'):'Nearest opponent';
+    $('profileCard').innerHTML='<div class="empty-avatar" style="background:'+f.color+'">'+f.name[0]+'</div><h2>'+f.name+'</h2><p>Animation vs Animator fighter · '+(f.special?'Special ability':'Standard fighter')+'</p><div class="profile-tags"><span>Team '+(f.team?'Blue':'Orange')+'</span><span>'+(f.active?'Active':'Disabled')+'</span></div><div class="profile-stats"><div><b>'+Math.ceil(f.hp)+'/'+f.maxHp+'</b><small>Health</small></div><div><b>'+f.wins+'</b><small>Wins</small></div></div><div class="target-control"><label for="fighterTarget">ATTACK TARGET</label><select id="fighterTarget"><option value="auto" '+(f.targetId===null?'selected':'')+'>Nearest opponent (auto)</option><option value="none" '+(f.targetId==='none'?'selected':'')+'>Nobody · hold fire</option>'+targetOptions+'</select><small>Choose exactly who '+f.name+' follows and challenges. Any active fighter can be selected.</small></div>';
+    const select=$('fighterTarget');select.onchange=()=>{f.targetId=select.value==='auto'?null:select.value;showToast(f.name+' target: '+(f.targetId==='none'?'Nobody':f.targetId===null?'Nearest opponent':(fighters.find(x=>x.id===f.targetId)||{}).name||'Selected fighter'));renderFighterProfile();draw()};
+  }
+  function enemyOf(f){
+    if(!f||f.targetId==='none')return null;
+    if(f.targetId){const chosen=fighters.find(x=>x.id===f.targetId&&x.active&&x!==f);return chosen||null}
+    return fighters.filter(x=>x.active&&x!==f&&x.team!==f.team).sort((a,b)=>Math.hypot(a.x-f.x,a.y-f.y)-Math.hypot(b.x-f.x,b.y-f.y))[0];
+  }
+  function hitFighter(t,n,src){
+    if(!t||!t.active)return;
+    t.hp=Math.max(0,t.hp-n);t.stun=.2;t.effect=.55;t.vx+=(src.x<t.x?1:-1)*3;
+    burstFX(t.x,t.y-24,t.color,1);
+    if(t.hp<=0){t.active=false;if(src)src.wins++;feed('✦',(src?src.name+' won':'Fighter disabled'),t.name+' can be summoned again.');renderCastRoster();if(selectedFighter===t){selectedFighter=src||fighters.find(x=>x.active);renderFighterProfile()}}
+  }
+  function fighterAttack(f,t){
+    if(!f||!f.active||!t||!t.active||f.cooldown>0)return;
+    f.cooldown=.6;f.facing=t.x>=f.x?1:-1;f.effect=.3;
+    slashFX(f,t);hitFighter(t,9+Math.random()*4,f);
+  }
+  function fighterSkill(f){
+    if(!f||!f.active||!f.special||f.skillCooldown>0){showToast('Special is not ready');return}
+    let t=enemyOf(f);f.skillCooldown=5;f.effect=1.1;burstFX(f.x,f.y-26,f.color,1.7);
+    if(t){burstFX(t.x,t.y-24,'#f5d36b',1.7);hitFighter(t,f.id==='orange_hollow'?23:16,f)}
+    if(f.id==='blue')f.hp=Math.min(f.maxHp,f.hp+20);
+    if(f.id==='green')fighters.filter(x=>x.active&&x.team===f.team).forEach(x=>x.hp=Math.min(x.maxHp,x.hp+12));
+    if(f.id==='purple'){f.vx+=f.facing*12;f.vy=-9}
+    showToast(f.name+' used a special ability');renderFighterProfile();
+  }
+  function burstFX(x,y,color,scale=1){
+    combatFX.push({kind:'burst',x,y,color,age:0,duration:.48,scale});
+    for(let i=0;i<11;i++){const a=Math.PI*2*i/11+Math.random()*.2,spd=(24+Math.random()*42)*scale;combatFX.push({kind:'spark',x,y,color,age:0,duration:.32+Math.random()*.22,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,size:1.5+Math.random()*2.2})}
+  }
+  function slashFX(a,b){
+    combatFX.push({kind:'slash',x1:a.x,y1:a.y-25,x2:b.x,y2:b.y-25,color:a.color,age:0,duration:.22});
+  }
+  function updateCombatFX(dt){
+    for(let i=combatFX.length-1;i>=0;i--){const fx=combatFX[i];fx.age+=dt;if(fx.kind==='spark'){fx.x+=fx.vx*dt;fx.y+=fx.vy*dt;fx.vx*=.94;fx.vy*=.94}if(fx.age>=fx.duration)combatFX.splice(i,1)}
+  }
+  function drawCombatFX(){
+    for(const fx of combatFX){
+      const p=clamp(fx.age/fx.duration,0,1),fade=1-p;
+      ctx.save();ctx.globalAlpha=fade;
+      if(fx.kind==='burst'){
+        ctx.strokeStyle=fx.color;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(fx.x,fx.y,5+p*27*fx.scale,0,Math.PI*2);ctx.stroke();
+        ctx.strokeStyle='#fff7d4';ctx.lineWidth=1.4;
+        for(let i=0;i<8;i++){const a=i*Math.PI/4+p*.22,r1=8+p*8,r2=17+p*25;ctx.beginPath();ctx.moveTo(fx.x+Math.cos(a)*r1,fx.y+Math.sin(a)*r1);ctx.lineTo(fx.x+Math.cos(a)*r2,fx.y+Math.sin(a)*r2);ctx.stroke()}
+      }else if(fx.kind==='spark'){
+        ctx.fillStyle=fx.color;ctx.beginPath();ctx.arc(fx.x,fx.y,fx.size*fade,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(fx.x-3,fx.y);ctx.lineTo(fx.x+3,fx.y);ctx.moveTo(fx.x,fx.y-3);ctx.lineTo(fx.x,fx.y+3);ctx.stroke();
+      }else if(fx.kind==='slash'){
+        ctx.strokeStyle=fx.color;ctx.lineWidth=4*(1-p)+.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(fx.x1,fx.y1-10);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-38,fx.x2,fx.y2-8);ctx.stroke();
+        ctx.strokeStyle='#fff';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1-10);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-38,fx.x2,fx.y2-8);ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
   function drawFighter(f){
     if(!f.active)return;
     ctx.save();
@@ -148,7 +203,7 @@
     ctx.fillStyle='#47545b';ctx.fillRect(-12,8,24,3);ctx.fillStyle=f.hp/f.maxHp>.5?'#8fcf74':'#e48c76';ctx.fillRect(-12,8,24*Math.max(0,f.hp/f.maxHp),3);
     ctx.restore();
   }
-  function updateFighters(dt){for(let f of fighters){if(!f.active)continue;f.phase+=dt*5;f.cooldown=Math.max(0,f.cooldown-dt);f.skillCooldown=Math.max(0,f.skillCooldown-dt);f.effect=Math.max(0,f.effect-dt);f.stun=Math.max(0,f.stun-dt);if(Math.abs(f.vy)>.01){f.y+=f.vy*dt;f.vy+=34*dt;if(f.y>610){f.y=610;f.vy=0}}if(!autoBattle||f.stun>0){f.x=clamp(f.x+f.vx*dt*22,45,WORLD.w-45);f.vx*=.88;continue}let t=enemyOf(f);if(!t)continue;let dx=t.x-f.x,dy=t.y-f.y,dist=Math.hypot(dx,dy)||1;f.facing=dx>=0?1:-1;if(f.lastEnemyHp!==null)nnLearn(f.brain,((f.lastEnemyHp-t.hp)-(f.lastSelfHp-f.hp)*1.2)/Math.max(1,f.maxHp));f.lastEnemyHp=t.hp;f.lastSelfHp=f.hp;let out=nnForward(f.brain,[clamp(dx/260,-1,1),clamp(dy/160,-1,1),f.hp/f.maxHp*2-1,t.hp/t.maxHp*2-1,clamp(f.cooldown/1.5,0,1),0]);if(dist>44){let speed=31+Math.max(0,out[1])*27;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*2.4);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-12,12)}else if(f.cooldown<=0&&out[0]>-.45)fighterAttack(f,t);if(f.special&&f.skillCooldown<=0&&dist<165&&out[2]>-.25)fighterSkill(f);f.x=clamp(f.x,45,WORLD.w-45);f.y=clamp(f.y,430,850)}}
+  function updateFighters(dt){for(let f of fighters){if(!f.active)continue;f.phase+=dt*5;f.cooldown=Math.max(0,f.cooldown-dt);f.skillCooldown=Math.max(0,f.skillCooldown-dt);f.effect=Math.max(0,f.effect-dt);f.stun=Math.max(0,f.stun-dt);if(Math.abs(f.vy)>.01){f.y+=f.vy*dt;f.vy+=34*dt;if(f.y>610){f.y=610;f.vy=0}}if(!autoBattle||f.stun>0){f.x=clamp(f.x+f.vx*dt*22,45,WORLD.w-45);f.vx*=.88;continue}let t=enemyOf(f);if(!t)continue;let dx=t.x-f.x,dy=t.y-f.y,dist=Math.hypot(dx,dy)||1;f.facing=dx>=0?1:-1;if(f.lastEnemyHp!==null)nnLearn(f.brain,((f.lastEnemyHp-t.hp)-(f.lastSelfHp-f.hp)*1.2)/Math.max(1,f.maxHp));f.lastEnemyHp=t.hp;f.lastSelfHp=f.hp;let out=nnForward(f.brain,[clamp(dx/260,-1,1),clamp(dy/160,-1,1),f.hp/f.maxHp*2-1,t.hp/t.maxHp*2-1,clamp(f.cooldown/1.5,0,1),0]);if(dist>44){let speed=31+Math.max(0,out[1])*27;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*2.4);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-12,12)}else if(f.cooldown<=0&&out[0]>-.45)fighterAttack(f,t);if(f.special&&f.skillCooldown<=0&&dist<165&&out[2]>-.25)fighterSkill(f);f.x=clamp(f.x,45,WORLD.w-45);f.y=clamp(f.y,430,850)}updateCombatFX(dt)}
 
   function seed(){for(let i=0;i<320;i++)spawnOne();feed('🌱','A new day begins','The valley is full of life.');feed('🏡','Little Town is growing','Builders are planning a new neighbourhood.');}
   function feed(icon,title,detail){feedEvents.unshift({icon,title,detail,time:Math.floor(gameTime/60)+':'+String(Math.floor(gameTime%60)).padStart(2,'0')});feedEvents=feedEvents.slice(0,5);renderFeed()}
@@ -188,6 +243,8 @@
     ctx.fillStyle='rgba(58,77,89,.7)';ctx.font='500 12px DM Mono';ctx.fillText('OUTERNET · COMMUNITY DISTRICT',72,48);
     for(const r of residents){if(filter!=='all'&&r.role!==filter)continue;if(search&&!r.name.toLowerCase().includes(search))continue;drawStick(r)}
     for(const f of fighters)drawFighter(f);
+    if(selectedFighter&&selectedFighter.active){const target=enemyOf(selectedFighter);if(target){ctx.save();ctx.strokeStyle=selectedFighter.color;ctx.globalAlpha=.72;ctx.lineWidth=2;ctx.setLineDash([7,6]);ctx.beginPath();ctx.moveTo(selectedFighter.x,selectedFighter.y-22);ctx.lineTo(target.x,target.y-22);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#26313b';ctx.font='600 10px DM Sans';ctx.fillText('TARGET: '+target.name,(selectedFighter.x+target.x)/2,(selectedFighter.y+target.y)/2-34);ctx.restore()}}
+    drawCombatFX();
     ctx.restore();
   }
   function drawStick(r){
