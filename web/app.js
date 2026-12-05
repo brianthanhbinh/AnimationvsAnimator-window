@@ -207,13 +207,12 @@
       ctx.strokeStyle='#30343a';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(0,headY-4);ctx.lineTo(0,headY+2);ctx.moveTo(0,headY+5);ctx.lineTo(0,headY+5.5);ctx.stroke();
     }else if(f.model==='hollow'){
       ctx.strokeStyle=f.color;ctx.lineWidth=f.id==='tdl'?2.1:2.5;ctx.beginPath();
-      if(f.id==='tsc'){
-        ctx.moveTo(-6,headY-8);ctx.quadraticCurveTo(-7,headY-12,1,headY-11);ctx.quadraticCurveTo(8,headY-10,7,headY-4);ctx.lineTo(8,headY+4);ctx.quadraticCurveTo(7,headY+10,-1,headY+10);ctx.quadraticCurveTo(-9,headY+9,-8,headY+2);ctx.closePath();
-      }else if(f.id==='tco'){
-        ctx.moveTo(-7,headY-3);ctx.quadraticCurveTo(-9,headY-10,-3,headY-10);ctx.quadraticCurveTo(0,headY-13,3,headY-10);ctx.quadraticCurveTo(9,headY-11,8,headY-3);ctx.quadraticCurveTo(10,headY+7,2,headY+9);ctx.quadraticCurveTo(-8,headY+10,-8,headY+2);ctx.closePath();
+      if(f.id==='tsc'||f.id==='tco'){
+        // TSC and TCO have clean, geometrically circular hollow heads.
+        ctx.ellipse(0,headY,8.2,8.2,0,0,Math.PI*2);
       }else if(f.id==='tdl'){ctx.ellipse(0,headY,5.8,8.5,0,0,Math.PI*2)}
       else{ctx.ellipse(0,headY,7.2,8.2,0,0,Math.PI*2)}
-      ctx.stroke();ctx.globalAlpha=.85;ctx.lineWidth=1.1;ctx.beginPath();ctx.ellipse(.1,headY,4.7,5.8,0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
+      ctx.stroke();ctx.globalAlpha=.85;ctx.lineWidth=1.1;ctx.beginPath();ctx.ellipse(0,headY,5.1,5.1,0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
     }else if(f.model==='agent'){
       ctx.fillStyle='#f5f5f2';ctx.strokeStyle=f.color;ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(0,headY,7.2,0,Math.PI*2);ctx.fill();ctx.stroke();
     }else if(f.model==='pixel'){
