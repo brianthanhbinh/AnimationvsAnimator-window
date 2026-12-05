@@ -3001,8 +3001,8 @@ class SharedState:
 
 
 
-def open_ava_character_builder(parent):
-    """Built-in drawing, character-pack export, and Python hook editor."""
+def open_ava_character_builder(parent, embedded=False):
+    """Build a character editor inside a notebook tab or a standalone window."""
     try:
         from PIL import Image, ImageDraw, ImageTk
     except ImportError:
@@ -3029,10 +3029,13 @@ def on_update(character, world, dt):
 def on_ability(character, world, target):
     return {"type": "none"}
 '''
-    win = tk.Toplevel(parent)
-    win.title("AVA Character Builder")
-    win.geometry("1050x710")
-    win.minsize(900, 600)
+    if embedded:
+        win = parent
+    else:
+        win = tk.Toplevel(parent)
+        win.title("AVA Character Builder")
+        win.geometry("1050x710")
+        win.minsize(900, 600)
     layers = {p: Image.new("RGBA", (size, size), (0, 0, 0, 0)) for p in parts}
     undo = {p: [] for p in parts}
     current = tk.StringVar(value="head")
@@ -3309,7 +3312,9 @@ def start_control_panel(shared_state):
     tk.Button(bulk_frame, text="Summon All", width=12, command=summon_all).pack(side="left", padx=4)
     tk.Button(bulk_frame, text="Disable All", width=12, command=disable_all).pack(side="left", padx=4)
 
-    tk.Button(char_tab, text="Open AVA Character Builder", command=lambda: open_ava_character_builder(root)).pack(padx=10, pady=(0, 10), anchor="w")
+    builder_tab = ttk.Frame(notebook)
+    notebook.add(builder_tab, text="Character Builder")
+    open_ava_character_builder(builder_tab, embedded=True)
 
     rel_tab = ttk.Frame(notebook)
     notebook.add(rel_tab, text="Attitude & Lore")
