@@ -1,4 +1,5 @@
 import ctypes
+import json
 import math
 import os
 import random
@@ -2493,7 +2494,7 @@ class StickmanPet:
                 dx = cx - self.x
                 dy = cy - (self.y - 45)
                 self.facing = 1 if dx >= 0 else -1
-                if self.has_special and self.special_cooldown <= 0:
+                if self.has_special and self.special_cooldown <= 0 and brain_special > 0.12:
                     self._trigger_special_ability(
                         target=None,
                         cx=cx,
@@ -2547,7 +2548,7 @@ class StickmanPet:
                     dx = defender_target.x - self.x
                     dy = defender_target.y - self.y
                     self.facing = 1 if dx >= 0 else -1
-                    if self.has_special and self.special_cooldown <= 0 and abs(dx) < 220:
+                    if self.has_special and self.special_cooldown <= 0 and abs(dx) < 220 and brain_special > 0.12:
                         self._trigger_special_ability(
                             target=defender_target,
                             cx=cx,
