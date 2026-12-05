@@ -64,8 +64,18 @@
         <div class="tip-card"><span>✧ NETWORK NOTE</span><p id="tipText">The city is already established, with homes, streets, workshops and company offices.</p></div>
       </aside>
     </section>
+    <div class="figure-editor" id="figureEditor" hidden>
+      <div class="figure-editor-card" role="dialog" aria-modal="true" aria-labelledby="figureEditorTitle">
+        <div class="figure-editor-head"><div><span class="eyebrow">CUSTOM CHARACTER</span><h2 id="figureEditorTitle">Create a figure</h2></div><button id="closeFigureEditor" class="editor-close" aria-label="Close">×</button></div>
+        <p class="editor-instructions">Draw the arms, legs, and any extra limbs on the canvas. The head and torso guide are shown faintly; only your strokes become part of the figure.</p>
+        <div class="figure-editor-fields"><label>Figure name<input id="customFigureName" maxlength="24" value="My Figure" placeholder="Name your figure"></label><label>Line color<input id="customFigureColor" type="color" value="#8fc9ff"></label></div>
+        <canvas id="limbCanvas" width="240" height="200" aria-label="Draw your figure's limbs here"></canvas>
+        <div class="figure-editor-actions"><button id="undoLimb">Undo stroke</button><button id="clearLimbs">Clear drawing</button><span id="limbCount">0 strokes</span></div>
+        <div class="figure-editor-footer"><button id="cancelFigure">Cancel</button><button id="createCustomFigure" class="editor-create">Add custom figure</button></div>
+      </div>
+    </div>
     <footer class="footer"><span>STICKWORLD <b>•</b> ANIMATOR VS. ANIMATION INSPIRED</span><span>A living city of stick figures.</span></footer>
   </main>
-  <script src="app.js?v=hollow-head-circle-fix-20261205"></script>
+  <script src="app.js?v=custom-limb-editor-20261205"></script>
 </body>
 </html>
