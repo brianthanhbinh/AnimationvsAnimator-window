@@ -208,7 +208,7 @@
     if(f.effect>0){ctx.strokeStyle=f.color;ctx.globalAlpha=.65;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,-25,18+(1-f.effect)*15,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
     ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.lineWidth=line;
     if(f.model==='pixel')ctx.scale(.78,.78);else if(f.model==='rough')ctx.scale(1.08,1.08);
-    if(f.customPack&&f.customPack.rig&&f.customPack.rig.parts){
+    if(f.customPack&&f.customPack.rig&&f.customPack.rig.parts&&Object.values(f.customPack.rig.parts).some(p=>p&&p.dataUrl)){
       const anchors={head:[0,-17.4],torso:[0,-4.2],upperArmL:[-5,-9],forearmL:[-8.2,-2.6],upperArmR:[5,-9],forearmR:[8.2,-2.6],thighL:[-2.8,5.8],lowerLegL:[-3.6,13.4],thighR:[2.8,5.8],lowerLegR:[3.6,13.4],extra:[0,0]};
       for(const [key,p] of Object.entries(f.customPack.rig.parts)){
         if(!p||!p.dataUrl)continue;
