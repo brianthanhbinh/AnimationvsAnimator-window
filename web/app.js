@@ -518,24 +518,54 @@
   $('roleFilters').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(!b)return;filter=b.dataset.role;$('roleFilters').querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderResidents();draw()});
   window.addEventListener('resize',resize);
   const tips=['The city connects to suburbs, farmland, woodland and lakeside homes.','Hollow-headed artificial figures have open, unfilled heads.','Solid-headed internet figures have filled heads matching their body color.','Residents can live beyond the city centre.','Select a named character to inspect their model and behavior.'];setInterval(()=>$('tipText').textContent=pick(tips),12000);
+  const LOCAL_PACKS_KEY='avaw-local-character-packs-v1';
+  function validateBrowserPack(pack){
+    if(!pack||typeof pack!=='object'||Array.isArray(pack))throw new Error('character.json must contain a JSON object.');
+    pack.id=String(pack.id||'').toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+    if(!/^[a-z0-9_-]{1,40}$/.test(pack.id))throw new Error('Invalid character id.');
+    if(!String(pack.name||'').trim())throw new Error('Character name is missing.');
+    if(pack.color&&!/^#[0-9a-f]{6}$/i.test(pack.color))throw new Error('Color must use #RRGGBB format.');
+    if(!Array.isArray(pack.skill?.actions||[]))throw new Error('skill.actions must be an array.');
+    const allowed=new Set(['damage_target','heal_self','heal_team','dash_to_target','area_damage','shield']);
+    for(const action of (pack.skill?.actions||[]))if(!action||!allowed.has(action.type))throw new Error('Unsupported ability action: '+(action?.type||'unknown'));
+    if(pack.behavior!==undefined&&(!pack.behavior||typeof pack.behavior!=='object'||Array.isArray(pack.behavior)))throw new Error('behavior must be a JSON object.');
+    pack.hp=clamp(Math.floor(Number(pack.hp)||100),1,10000);pack.color=pack.color||'#8fc9ff';return pack;
+  }
+  function readLocalPacks(){try{const value=JSON.parse(localStorage.getItem(LOCAL_PACKS_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}}
+  function addCustomPackToGame(pack){
+    const team=teams.find(t=>t.id===Number(pack.team))||teams[0],hp=clamp(Number(pack.hp)||100,1,10000);
+    const f=createFighter(['custom_'+pack.id,String(pack.name).slice(0,32),/^#[0-9a-f]{6}$/i.test(pack.color||'')?pack.color:'#8fc9ff',pack.model||'hollow',true,hp,team.id]);
+    f.customPack=pack;f.maxHp=hp;f.hp=hp;f.active=true;return f;
+  }
+  async function importCharacterFolder(fileList){
+    const status=$('characterImportStatus'),files=Array.from(fileList||[]);if(!files.length)return;
+    const jsonFiles=files.filter(file=>file.name.toLowerCase()==='character.json');
+    if(!jsonFiles.length){status.textContent='No character.json found in that folder.';return}
+    const byId=new Map(readLocalPacks().map(pack=>[pack.id,pack]));let imported=0,failed=[];
+    for(const file of jsonFiles){try{const pack=validateBrowserPack(JSON.parse(await file.text()));byId.set(pack.id,pack);imported++}catch(err){failed.push((file.webkitRelativePath||file.name)+': '+err.message)}}
+    if(imported){
+      try{
+        const packs=Array.from(byId.values());localStorage.setItem(LOCAL_PACKS_KEY,JSON.stringify(packs));
+        packs.forEach(pack=>{const existing=fighters.find(f=>f.id==='custom_'+pack.id);if(existing){existing.customPack=pack;existing.maxHp=pack.hp;existing.hp=Math.min(existing.hp,existing.maxHp);existing.active=true}else addCustomPackToGame(pack)});
+        renderCastRoster();if(selectedFighter)renderFighterProfile();draw();
+      }catch(err){status.textContent='Could not save packs in this browser: '+err.message;return}
+    }
+    status.textContent=imported+' imported'+(failed.length?' · '+failed.length+' skipped':'')+'. Saved in this browser.';
+    if(failed.length)console.warn('Character pack import errors:',failed);if(imported)showToast(imported+' character pack(s) imported');
+  }
+  $('importCharacterBtn').addEventListener('click',()=>$('characterPackInput').click());
+  $('characterPackInput').addEventListener('change',event=>{importCharacterFolder(event.target.files);event.target.value=''});
   async function loadCustomCharacterPacks(){
+    const loaded=new Set();
     try{
       const response=await fetch('custom-characters/manifest.json',{cache:'no-store'});
-      if(!response.ok)return;
-      const manifest=await response.json();
-      for(const entry of (manifest.characters||[])){
-        try{
-          const res=await fetch('custom-characters/'+encodeURIComponent(entry.id)+'/character.json');
-          if(!res.ok)continue;const pack=await res.json();
-          if(!/^[a-z0-9_-]{1,40}$/.test(pack.id||'')||!pack.name)continue;
-          const team=teams.find(t=>t.id===Number(pack.team))||teams[0];
-          const hp=clamp(Number(pack.hp)||100,1,10000);
-          const f=createFighter(['custom_'+pack.id,String(pack.name).slice(0,32),/^#[0-9a-f]{6}$/i.test(pack.color||'')?pack.color:'#8fc9ff',pack.model||'hollow',true,hp,team.id]);
-          f.customPack=pack;f.maxHp=hp;f.hp=hp;f.active=true;
-        }catch(err){console.warn('Could not load custom character pack:',entry.id,err)}
-      }
-      renderCastRoster();if(selectedFighter)renderFighterProfile();
-    }catch(err){console.info('No custom character manifest loaded yet')}
+      if(response.ok){const manifest=await response.json();for(const entry of (manifest.characters||[])){try{
+        const res=await fetch('custom-characters/'+encodeURIComponent(entry.id)+'/character.json');if(!res.ok)continue;
+        const pack=validateBrowserPack(await res.json());addCustomPackToGame(pack);loaded.add(pack.id);
+      }catch(err){console.warn('Could not load custom character pack:',entry.id,err)}}}
+    }catch(err){console.info('No hosted custom character manifest loaded yet')}
+    for(const pack of readLocalPacks()){try{const valid=validateBrowserPack(pack);if(!loaded.has(valid.id))addCustomPackToGame(valid)}catch(err){console.warn('Could not load locally imported pack:',err)}}
+    renderCastRoster();if(selectedFighter)renderFighterProfile();
   }
   seed();seedCast();loadCustomCharacterPacks();renderTeams();renderResidents();renderFeed();resize();center();requestAnimationFrame(tick);
 })();
