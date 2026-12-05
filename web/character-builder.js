@@ -15,12 +15,12 @@ function renderPartList(){$('partList').innerHTML='';names.forEach(n=>{const b=d
 function renderPreview(){
  pctx.clearRect(0,0,420,520);pctx.save();pctx.translate(210,260);pctx.strokeStyle='#40515b';pctx.setLineDash([4,5]);pctx.beginPath();pctx.moveTo(0,-205);pctx.lineTo(0,205);pctx.stroke();pctx.setLineDash([]);
  const color=$('charColor').value;
- names.forEach(n=>{const p=parts[n];if(!p.data)return;const im=new Image();im.onload=()=>{const [ax,ay]=anchors[n];pctx.save();pctx.translate(ax+p.x,ay+p.y);pctx.rotate(p.rotation*Math.PI/180);const scale=p.scale/100;pctx.scale(scale,scale);pctx.drawImage(im,-110,-110,220,220);pctx.restore()};im.src=p.data});
+ names.forEach(n=>{const p=parts[n];if(!p.data)return;const im=new Image();im.onload=()=>{const [ax,ay]=anchors[n];pctx.save();pctx.translate(210,260);pctx.translate(ax+p.x,ay+p.y);pctx.rotate(p.rotation*Math.PI/180);const scale=p.scale/100;pctx.scale(scale,scale);pctx.drawImage(im,-110,-110,220,220);pctx.restore()};im.src=p.data});
  pctx.restore();$('previewCanvas').dataset.color=color;
 }
 function pointerPos(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
 canvas.addEventListener('pointerdown',e=>{drawing=true;canvas.setPointerCapture(e.pointerId);saveUndo();last=pointerPos(e)});
-canvas.addEventListener('pointermove',e=>{if(!drawing)return;const pos=pointerPos(e);ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=Number($('brushSize').value);ctx.globalCompositeOperation=$('drawTool').value==='eraser'?'destination-out':'source-over';ctx.strokeStyle=$('brushColor').value;ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(pos.x,pos.y);ctx.stroke();ctx.restore();last=pos;persistDrawing()});
+canvas.addEventListener('pointermove',e=>{if(!drawing)return;const pos=pointerPos(e);ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=Number($('brushSize').value);ctx.globalCompositeOperation=$('drawTool').value==='eraser'?'destination-out':'source-over';ctx.strokeStyle=$('brushColor').value;ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(pos.x,pos.y);ctx.stroke();ctx.restore();last=pos});
 function endDraw(){if(!drawing)return;drawing=false;last=null;persistDrawing();renderPartList()}
 canvas.addEventListener('pointerup',endDraw);canvas.addEventListener('pointercancel',endDraw);
 $('partSelect').onchange=e=>choosePart(e.target.value);
@@ -52,8 +52,12 @@ async function exportFolder(){
    for(const [path,content] of files){const segments=path.split('/');let parent=dir;for(const segment of segments.slice(0,-1))parent=await parent.getDirectoryHandle(segment,{create:true});const handle=await parent.getFileHandle(segments.at(-1),{create:true});const writable=await handle.createWritable();await writable.write(content);await writable.close()}
    status.textContent='Exported '+files.length+' files into '+built.id+'/';return;
   }
-  status.textContent='This browser cannot write folders directly. Downloading files individually.';
-  for(const [path,content] of files){const blob=content instanceof Blob?content:new Blob([content],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=built.id+'_'+path.replaceAll('/','_');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+  if(window.JSZip){
+   const zip=new JSZip();for(const [path,content] of files)zip.file(built.id+'/'+path,content);
+   const blob=await zip.generateAsync({type:'blob'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=built.id+'.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+   status.textContent='Exported '+files.length+' files as '+built.id+'.zip';return;
+  }
+  status.textContent='Folder writing and ZIP library are unavailable in this browser.'
  }catch(e){if(e.name==='AbortError'){status.textContent='Export cancelled.';return}status.textContent='Export failed: '+e.message}
 }
 $('exportBtn').onclick=exportFolder;
