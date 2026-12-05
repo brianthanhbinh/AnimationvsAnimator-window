@@ -46,3 +46,5 @@ body{background:radial-gradient(ellipse at 50% -30%,#263c65 0,transparent 58%),#
 .resident-row:hover,.resident-row.selected{background:#293d5a;border-color:#4b6a92}
 .profile-badge,.stat-card strong{color:#a8d5ff}
 .world-footer{color:#aabbd3}
+
+.team-manager{margin:10px 12px;padding:10px;background:#172521;border:1px solid #35483e;border-radius:10px}.team-manager-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}.team-manager-head b{font:10px 'DM Mono',monospace;letter-spacing:.1em;color:#c3d2c6;margin-right:auto}.team-manager button{background:#2b4038;color:#e6eee7;border:1px solid #52685a;border-radius:6px;padding:5px 8px;font-size:10px;cursor:pointer}.team-manager button:disabled{opacity:.4}.team-row{display:grid;grid-template-columns:minmax(65px,1fr) 30px auto auto;gap:5px;margin:5px 0}.team-row input{min-width:0;background:#101c19;color:#eaf0e9;border:1px solid #43574b;border-radius:5px;padding:5px;font-size:10px}.team-row input[type=color]{padding:1px;width:30px;height:27px}.team-row button{font-size:9px;padding:4px 6px}
