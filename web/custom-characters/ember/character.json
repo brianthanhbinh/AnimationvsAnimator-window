@@ -1,0 +1,32 @@
+{
+  "id": "ember",
+  "name": "Ember",
+  "color": "#ff7a36",
+  "model": "hollow",
+  "team": 0,
+  "hp": 125,
+  "behavior": {
+    "moveSpeed": 52,
+    "preferredRange": 105,
+    "attackRange": 52,
+    "skillRange": 210
+  },
+  "skill": {
+    "name": "Solar Burst",
+    "cooldown": 6,
+    "actions": [
+      { "type": "dash_to_target", "color": "#ff9b42" },
+      { "type": "area_damage", "amount": 18, "radius": 145, "color": "#ff6b2c" },
+      { "type": "shield", "amount": 1800, "color": "#ffd17a" }
+    ]
+  },
+  "animations": {
+    "idle": { "speed": 1, "bob": 1.2 },
+    "run": { "speed": 1.4, "stride": 4.5 },
+    "attack": { "speed": 1.8 }
+  },
+  "effects": {
+    "skill": { "type": "burst", "color": "#ff7a36" }
+  },
+  "sprites": {}
+}
