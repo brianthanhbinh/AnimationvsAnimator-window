@@ -1553,10 +1553,10 @@ class StickmanPet:
                 gdi32.DeleteObject(bot_pen)
                 gdi32.DeleteObject(bot_brush)
 
-    def _find_landing_surface(self, next_x, prev_y, next_y, windows):
+    def _find_landing_surface(self, next_x, prev_y, next_y, windows, extra_platforms=None):
         best_y = self.ground_y
         best_plat = None
-        for w in windows:
+        for w in list(windows) + list(extra_platforms or []):
             w_left, w_top, w_right = w["left"], w["top"], w["right"]
             if (w_left - 12) <= next_x <= (w_right + 12):
                 if prev_y <= w_top + 10 and next_y >= w_top and w_top < best_y:
@@ -1978,7 +1978,9 @@ class StickmanPet:
         on_tsc_awaken_cb=None,
         revivable_stickmen=None,
         revive_stickman_cb=None,
+        painter_platforms=None,
     ):
+        painter_platforms = painter_platforms or []
         left_clicked = lmb_down and not prev_lmb
         right_clicked = rmb_down and not prev_rmb
         cursor_speed = math.hypot(cvx, cvy)
@@ -2189,7 +2191,7 @@ class StickmanPet:
             still_on = any(
                 abs(w["top"] - self.support_y) < 4
                 and (w["left"] - 12) <= self.x <= (w["right"] + 12)
-                for w in windows
+                for w in list(windows) + list(painter_platforms)
             )
             if not still_on:
                 self.current_platform = None
@@ -2265,7 +2267,7 @@ class StickmanPet:
             self.phase += dt * 16
 
             if self.vy >= 0:
-                land_y, land_plat = self._find_landing_surface(self.x, prev_y, self.y, windows)
+                land_y, land_plat = self._find_landing_surface(self.x, prev_y, self.y, windows, painter_platforms)
                 if self.y >= land_y:
                     self.y = land_y
                     self.support_y = land_y
@@ -3994,8 +3996,15 @@ def main():
                 painter_shapes = shared.painter_shapes
                 painter_origin_x, painter_origin_y = shared.painter_origin
                 painter_w, painter_h = shared.painter_bounds
+                painter_platforms = []
                 for shape in painter_shapes:
                     shape["hit_cooldown"] = max(0.0, shape.get("hit_cooldown", 0.0) - dt)
+                    painter_platforms.append({
+                        "left": painter_origin_x + shape["x"],
+                        "top": painter_origin_y + shape["y"],
+                        "right": painter_origin_x + shape["x"] + shape["w"],
+                        "bottom": painter_origin_y + shape["y"] + shape["h"],
+                    })
                     if not shape.get("landed", False):
                         shape["vy"] = min(900.0, shape.get("vy", 0.0) + 1500.0 * dt)
                         shape["y"] += shape["vy"] * dt
@@ -4024,6 +4033,13 @@ def main():
                                     shared.last_event_text = f"{cid} was hit by a painter object"
             for cid, pet in list(active_pets.items()):
                 if cid not in active_pets:
+                    continue
+                with shared.lock:
+                    still_enabled = shared.desired_active.get(cid, False)
+                if not still_enabled:
+                    dead_pet = active_pets.pop(cid, None)
+                    if dead_pet is not None:
+                        dead_pet.cleanup()
                     continue
                 buddy_id = go_with_links.get(cid)
                 buddy = active_pets.get(buddy_id) if buddy_id and buddy_id != cid else None
@@ -4055,6 +4071,7 @@ def main():
                     on_tsc_awaken_cb=notify_tsc_awakened,
                     revivable_stickmen=revivable_for_tsc if pet.is_tsc else None,
                     revive_stickman_cb=tsc_revive_stickman if pet.is_tsc else None,
+                    painter_platforms=painter_platforms,
                 )
                 if cid in active_pets:
                     with shared.lock:
