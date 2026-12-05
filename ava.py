@@ -1986,6 +1986,8 @@ class StickmanPet:
         painter_platforms=None,
     ):
         painter_platforms = painter_platforms or []
+        # FSDC drawings are solid obstacles as well as landing platforms.
+        collision_windows = list(windows) + list(painter_platforms)
         left_clicked = lmb_down and not prev_lmb
         right_clicked = rmb_down and not prev_rmb
         cursor_speed = math.hypot(cvx, cvy)
@@ -2244,7 +2246,7 @@ class StickmanPet:
                     self.facing = 1
                 elif self.x >= screen_w - 115 and away == 1:
                     self.facing = -1
-                elif not self._hits_window_side(self.x + step_vx, self.y, windows):
+                elif not self._hits_window_side(self.x + step_vx, self.y, collision_windows):
                     self.vx = step_vx
                     self.x += self.vx
             self.state_timer -= dt
@@ -2272,7 +2274,7 @@ class StickmanPet:
             self.phase += dt * 16
 
             if self.vy >= 0:
-                land_y, land_plat = self._find_landing_surface(self.x, prev_y, self.y, windows, painter_platforms)
+                land_y, land_plat = self._find_landing_surface(self.x, prev_y, self.y, collision_windows)
                 if self.y >= land_y:
                     self.y = land_y
                     self.support_y = land_y
@@ -2339,7 +2341,7 @@ class StickmanPet:
             self.phase += dt * 12
 
             if self.vy >= 0 and not (self.can_fly() and not self.is_purple):
-                land_y, land_plat = self._find_landing_surface(self.x, prev_y, self.y, windows)
+                land_y, land_plat = self._find_landing_surface(self.x, prev_y, self.y, collision_windows)
                 if self.y >= land_y:
                     self.y = land_y
                     self.support_y = land_y
@@ -2367,7 +2369,7 @@ class StickmanPet:
             self.elytra_gliding = False
             self.slide_timer -= dt
             step_vx = self.facing * 8.8 * speed_mult
-            if self._hits_window_side(self.x + step_vx, self.y, windows):
+            if self._hits_window_side(self.x + step_vx, self.y, collision_windows):
                 self.slide_timer = 0.0
                 self.facing *= -1
             else:
@@ -2447,7 +2449,7 @@ class StickmanPet:
                     else:
                         self.state = "walk"
                         step_vx = self.facing * 5.0 * speed_mult
-                        if self._hits_window_side(self.x + step_vx, self.y, windows):
+                        if self._hits_window_side(self.x + step_vx, self.y, collision_windows):
                             self.facing *= -1
                         else:
                             self.vx = step_vx
@@ -2519,7 +2521,7 @@ class StickmanPet:
                     else:
                         self.state = "walk"
                         step_vx = self.facing * 4.8 * speed_mult
-                        if self._hits_window_side(self.x + step_vx, self.y, windows):
+                        if self._hits_window_side(self.x + step_vx, self.y, collision_windows):
                             self.facing *= -1
                         else:
                             self.vx = step_vx
@@ -2568,7 +2570,7 @@ class StickmanPet:
                     elif abs(dx) > (42 + reach_bonus):
                         self.state = "walk"
                         step_vx = self.facing * 5.2 * speed_mult
-                        if self._hits_window_side(self.x + step_vx, self.y, windows):
+                        if self._hits_window_side(self.x + step_vx, self.y, collision_windows):
                             self.facing *= -1
                         else:
                             self.vx = step_vx
@@ -2615,7 +2617,7 @@ class StickmanPet:
                         self.facing = 1 if dx >= 0 else -1
                         self.state = "walk"
                         step_vx = self.facing * 4.2 * speed_mult
-                        if self._hits_window_side(self.x + step_vx, self.y, windows):
+                        if self._hits_window_side(self.x + step_vx, self.y, collision_windows):
                             self.facing *= -1
                         else:
                             self.vx = step_vx
@@ -2631,7 +2633,7 @@ class StickmanPet:
                     self.facing = 1 if dx >= 0 else -1
                     self.state = "walk"
                     step_vx = self.facing * 3.8 * speed_mult
-                    if self._hits_window_side(self.x + step_vx, self.y, windows):
+                    if self._hits_window_side(self.x + step_vx, self.y, collision_windows):
                         self.facing *= -1
                     else:
                         self.vx = step_vx
@@ -2663,7 +2665,7 @@ class StickmanPet:
                 speed = (4.3 if self.state == "walk_away" else 3.4) * speed_mult
                 if self.state in ("walk", "walk_away"):
                     step_vx = self.facing * speed
-                    if self._hits_window_side(self.x + step_vx, self.y, windows):
+                    if self._hits_window_side(self.x + step_vx, self.y, collision_windows):
                         self.facing *= -1
                         self.vx = self.facing * speed
                     else:
