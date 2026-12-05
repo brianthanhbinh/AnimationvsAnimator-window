@@ -3061,6 +3061,11 @@ def on_ability(character, world, target):
     refs = {"canvas": None, "canvas_img": None, "preview": None, "preview_img": None}
 
     shell = ttk.Frame(win, padding=10); shell.pack(fill="both", expand=True)
+    # Put the primary controls in a full-width row ABOVE the split editor.
+    # This keeps them visible even when the embedded tab has a narrow layout.
+    global_tools = ttk.LabelFrame(shell, text="TOOLS — select a drawing tool", padding=8)
+    global_tools.pack(side="top", fill="x", pady=(0, 8))
+    global_tool_row = ttk.Frame(global_tools); global_tool_row.pack(fill="x")
     left = ttk.Frame(shell); left.pack(side="left", fill="both", expand=True)
     right = ttk.Frame(shell, width=330); right.pack(side="right", fill="y", padx=(12, 0)); right.pack_propagate(False)
     # Keep file actions at the top so they remain visible in the fixed-size panel.
@@ -3124,22 +3129,24 @@ def on_ability(character, world, target):
         p=current.get(); undo[p].append(layers[p].copy())
         layers[p]=Image.new("RGBA",(size,size),(0,0,0,0)); refresh_canvas(); refresh_preview()
 
-    # Keep drawing controls in a dedicated, clearly visible tool strip.
-    # Splitting controls over two rows prevents them disappearing off-screen
-    # when the builder is embedded in the main notebook.
-    tools = ttk.LabelFrame(left, text="Drawing tools", padding=(8, 6))
-    tools.pack(fill="x", pady=(0, 8))
-    tool_row = ttk.Frame(tools)
-    tool_row.pack(fill="x")
-    ttk.Button(tool_row, text="Brush", command=lambda: erase.set(False)).pack(side="left", padx=3)
-    ttk.Button(tool_row, text="Eraser", command=lambda: erase.set(True)).pack(side="left", padx=3)
-    ttk.Button(tool_row, text="Pick color", command=choose_color).pack(side="left", padx=3)
-    ttk.Label(tool_row,text="Brush size").pack(side="left",padx=(10,2))
-    ttk.Scale(tool_row,from_=1,to=32,variable=brush,orient="horizontal",length=120).pack(side="left")
-    tool_row2 = ttk.Frame(tools)
-    tool_row2.pack(fill="x", pady=(5, 0))
-    ttk.Button(tool_row2,text="Undo",command=undo_part).pack(side="left",padx=3)
-    ttk.Button(tool_row2,text="Clear layer",command=clear_part).pack(side="left",padx=3)
+    # Large, full-width toolbar: these controls are intentionally outside
+    # the drawing pane so they cannot be pushed below the visible canvas.
+    ttk.Button(global_tool_row, text="BRUSH", command=lambda: erase.set(False)).pack(side="left", padx=4, ipadx=10, ipady=5)
+    ttk.Button(global_tool_row, text="ERASER", command=lambda: erase.set(True)).pack(side="left", padx=4, ipadx=10, ipady=5)
+    ttk.Button(global_tool_row, text="PICK COLOR", command=choose_color).pack(side="left", padx=4, ipadx=6, ipady=5)
+    ttk.Label(global_tool_row, text="Brush size").pack(side="left", padx=(12, 3))
+    ttk.Scale(global_tool_row, from_=1, to=32, variable=brush, orient="horizontal", length=130).pack(side="left")
+    ttk.Button(global_tool_row, text="UNDO", command=undo_part).pack(side="left", padx=4, ipadx=6, ipady=5)
+    ttk.Button(global_tool_row, text="CLEAR LAYER", command=clear_part).pack(side="left", padx=4, ipadx=6, ipady=5)
+    ttk.Button(
+        global_tool_row,
+        text="USE CHARACTER",
+        command=lambda: messagebox.showinfo(
+            "Use character",
+            "The character pack format is supported, but custom characters are not yet connected to the live stickman renderer. Export the character folder to save it; live use needs that runtime feature.",
+            parent=win,
+        ),
+    ).pack(side="right", padx=4, ipadx=10, ipady=5)
     canvas=tk.Canvas(left,width=size,height=size,bg="#303846",highlightthickness=2,highlightbackground="#718096")
     canvas.pack(anchor="nw"); refs["canvas"]=canvas
     canvas.bind("<ButtonPress-1>",start_stroke); canvas.bind("<B1-Motion>",paint)
