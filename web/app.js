@@ -191,9 +191,9 @@
     if(f.effect>0){ctx.strokeStyle=f.color;ctx.globalAlpha=.65;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,-25,18+(1-f.effect)*15,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
     ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.lineWidth=line;
     if(f.model==='pixel')ctx.scale(.78,.78);else if(f.model==='rough')ctx.scale(1.08,1.08);
-    if(f.customDrawing){
-      ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=3.2;
-      for(const path of f.customDrawing.paths){if(path.length<2)continue;ctx.beginPath();path.forEach((p,i)=>{const x=(p.x-120)*.22,y=(p.y-20)*.22-39;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+    if(f.customRig){
+      const partAnchors={head:[0,-39],torso:[0,-17],upperArmL:[-9,-23],forearmL:[-15,-10],upperArmR:[9,-23],forearmR:[15,-10],thighL:[-5,-9],lowerLegL:[-9,0],thighR:[5,-9],lowerLegR:[9,0]};
+      for(const [key,p] of Object.entries(f.customRig.parts)){const anchor=partAnchors[key]||[0,0];ctx.save();ctx.translate(anchor[0]+p.x*.12,anchor[1]+p.y*.12);ctx.rotate(p.rotation*Math.PI/180);ctx.scale(p.scale*.12,p.scale*.12);ctx.lineWidth=3.2/.12;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;for(const path of p.paths){if(path.length<2)continue;ctx.beginPath();path.forEach((pt,i)=>i?ctx.lineTo(pt.x-120,pt.y-100):ctx.moveTo(pt.x-120,pt.y-100));ctx.stroke()}ctx.restore()}
     }else if(f.model==='pixel'){
       ctx.lineCap='square';ctx.lineJoin='miter';ctx.lineWidth=4;
       ctx.beginPath();ctx.moveTo(0,-30+bob);ctx.lineTo(0,-11);ctx.moveTo(0,-24+bob);ctx.lineTo(-8,-17);ctx.lineTo(-8,-12);ctx.moveTo(0,-24+bob);ctx.lineTo(8,-17);ctx.lineTo(8,-12);ctx.moveTo(0,-11);ctx.lineTo(-5+walk,-1);ctx.moveTo(0,-11);ctx.lineTo(5-walk,-1);ctx.stroke();
@@ -445,34 +445,52 @@
   $('aiMode').onchange=e=>{autoBattle=e.target.value==='battle';showToast('AI mode: '+e.target.options[e.target.selectedIndex].text)};
   $('attackBtn').onclick=()=>selectedFighter&&fighterAttack(selectedFighter,enemyOf(selectedFighter));
   $('addTeamBtn').onclick=()=>{const id=nextTeamId++;teams.push({id,name:'Team '+id,color:'#6b9e85'});renderTeams()};
-  const limbCanvas=$('limbCanvas'),limbCtx=limbCanvas.getContext('2d');let limbPaths=[],activeLimbPath=null;
+  const limbCanvas=$('limbCanvas'),limbCtx=limbCanvas.getContext('2d'),rigPreview=$('rigPreview'),previewCtx=rigPreview.getContext('2d');
+  const rigDefaults={head:[120,24],torso:[120,83],upperArmL:[91,62],forearmL:[72,91],upperArmR:[149,62],forearmR:[168,91],thighL:[105,132],lowerLegL:[91,166],thighR:[135,132],lowerLegR:[149,166]};
+  const rigNames={head:'Head',torso:'Torso',upperArmL:'Upper arm (L)',forearmL:'Forearm (L)',upperArmR:'Upper arm (R)',forearmR:'Forearm (R)',thighL:'Thigh (L)',lowerLegL:'Lower leg (L)',thighR:'Thigh (R)',lowerLegR:'Lower leg (R)'};
+  let rigParts={},activePart='head',limbPaths=[],activeLimbPath=null;
+  function currentRigPart(){return rigParts[activePart]||(rigParts[activePart]={paths:[],x:0,y:0,rotation:0,scale:1})}
+  function loadRigPart(){const p=currentRigPart();limbPaths=p.paths.map(path=>path.map(pt=>({...pt})));$('rigX').value=p.x;$('rigY').value=p.y;$('rigRotate').value=p.rotation;$('rigScale').value=Math.round(p.scale*100);paintLimbEditor()}
+  function saveRigPart(){const p=currentRigPart();p.paths=limbPaths.map(path=>path.map(pt=>({...pt})));p.x=Number($('rigX').value);p.y=Number($('rigY').value);p.rotation=Number($('rigRotate').value);p.scale=Number($('rigScale').value)/100}
+  function drawPaths(target,paths,color,width,transform){target.save();target.strokeStyle=color;target.lineWidth=width;target.lineCap='round';target.lineJoin='round';target.translate(transform.x,transform.y);target.rotate(transform.rotation*Math.PI/180);target.scale(transform.scale,transform.scale);for(const path of paths){if(path.length<2)continue;target.beginPath();path.forEach((pt,i)=>i?target.lineTo(pt.x-120,pt.y-100):target.moveTo(pt.x-120,pt.y-100));target.stroke()}target.restore()}
   function paintLimbEditor(){
     limbCtx.clearRect(0,0,240,200);limbCtx.fillStyle='#f7f9fc';limbCtx.fillRect(0,0,240,200);
-    limbCtx.save();limbCtx.strokeStyle='#aab7c7';limbCtx.globalAlpha=.48;limbCtx.lineWidth=3;limbCtx.setLineDash([4,4]);limbCtx.lineCap='round';
-    limbCtx.beginPath();limbCtx.arc(120,20,9,0,Math.PI*2);limbCtx.moveTo(120,30);limbCtx.lineTo(120,115);limbCtx.moveTo(120,48);limbCtx.lineTo(76,86);limbCtx.moveTo(120,48);limbCtx.lineTo(164,86);limbCtx.moveTo(120,115);limbCtx.lineTo(88,185);limbCtx.moveTo(120,115);limbCtx.lineTo(152,185);limbCtx.stroke();limbCtx.restore();
+    limbCtx.strokeStyle='#c1cbd8';limbCtx.lineWidth=1;limbCtx.setLineDash([3,4]);limbCtx.strokeRect(8,8,224,184);limbCtx.setLineDash([]);
+    limbCtx.fillStyle='#63758a';limbCtx.font='10px sans-serif';limbCtx.fillText('Draw '+rigNames[activePart]+' only',12,18);
     limbCtx.strokeStyle=$('customFigureColor').value;limbCtx.lineWidth=4;limbCtx.lineCap='round';limbCtx.lineJoin='round';
     for(const path of limbPaths){if(path.length<2)continue;limbCtx.beginPath();path.forEach((p,i)=>i?limbCtx.lineTo(p.x,p.y):limbCtx.moveTo(p.x,p.y));limbCtx.stroke()}
     if(activeLimbPath&&activeLimbPath.length>1){limbCtx.beginPath();activeLimbPath.forEach((p,i)=>i?limbCtx.lineTo(p.x,p.y):limbCtx.moveTo(p.x,p.y));limbCtx.stroke()}
-    $('limbCount').textContent=limbPaths.length+(limbPaths.length===1?' stroke':' strokes');
+    $('limbCount').textContent=Object.keys(rigParts).filter(k=>rigParts[k].paths.length).length+' parts drawn';
+    paintRigPreview();
   }
-  function openFigureEditor(){limbPaths=[];activeLimbPath=null;$('customFigureName').value='My Figure';$('customFigureColor').value=teams[0]?.color||'#8fc9ff';$('figureEditor').hidden=false;paintLimbEditor();$('customFigureName').focus()}
+  function paintRigPreview(){
+    previewCtx.clearRect(0,0,240,200);previewCtx.fillStyle='#f7f9fc';previewCtx.fillRect(0,0,240,200);
+    previewCtx.strokeStyle='#d8e0e9';previewCtx.lineWidth=1;previewCtx.beginPath();previewCtx.moveTo(120,8);previewCtx.lineTo(120,192);previewCtx.stroke();
+    for(const key of Object.keys(rigDefaults)){const p=rigParts[key];if(!p||!p.paths.length)continue;const [dx,dy]=rigDefaults[key];drawPaths(previewCtx,p.paths,$('customFigureColor').value,4,{x:dx+p.x,y:dy+p.y,rotation:p.rotation,scale:p.scale})}
+    const active=rigParts[activePart];if(active&&active.paths.length){const [dx,dy]=rigDefaults[activePart];previewCtx.strokeStyle='#e0a52e';previewCtx.lineWidth=1;previewCtx.beginPath();previewCtx.arc(dx+active.x,dy+active.y,5,0,Math.PI*2);previewCtx.stroke()}
+  }
+  function openFigureEditor(){rigParts={};activePart='head';$('rigPart').value='head';activeLimbPath=null;$('customFigureName').value='My Figure';$('customFigureColor').value=teams[0]?.color||'#8fc9ff';$('figureEditor').hidden=false;loadRigPart();$('customFigureName').focus()}
   function closeFigureEditor(){$('figureEditor').hidden=true;activeLimbPath=null}
   function limbPoint(e){const r=limbCanvas.getBoundingClientRect();return{x:clamp((e.clientX-r.left)*240/r.width,0,240),y:clamp((e.clientY-r.top)*200/r.height,0,200)}}
   limbCanvas.addEventListener('pointerdown',e=>{e.preventDefault();limbCanvas.setPointerCapture(e.pointerId);activeLimbPath=[limbPoint(e)];paintLimbEditor()});
   limbCanvas.addEventListener('pointermove',e=>{if(!activeLimbPath)return;const p=limbPoint(e),last=activeLimbPath[activeLimbPath.length-1];if(Math.hypot(p.x-last.x,p.y-last.y)>1.5){activeLimbPath.push(p);paintLimbEditor()}});
-  limbCanvas.addEventListener('pointerup',()=>{if(activeLimbPath){if(activeLimbPath.length>1)limbPaths.push(activeLimbPath);activeLimbPath=null;paintLimbEditor()}});
+  limbCanvas.addEventListener('pointerup',()=>{if(activeLimbPath){if(activeLimbPath.length>1)limbPaths.push(activeLimbPath);activeLimbPath=null;saveRigPart();paintLimbEditor()}});
   limbCanvas.addEventListener('pointercancel',()=>{activeLimbPath=null;paintLimbEditor()});
-  $('customFigureColor').addEventListener('input',paintLimbEditor);
-  $('undoLimb').onclick=()=>{limbPaths.pop();paintLimbEditor()};$('clearLimbs').onclick=()=>{limbPaths=[];paintLimbEditor()};
+  $('rigPart').onchange=()=>{saveRigPart();activePart=$('rigPart').value;loadRigPart()};
+  ['rigX','rigY','rigRotate','rigScale'].forEach(id=>$(id).oninput=()=>{saveRigPart();paintRigPreview()});
+  $('customFigureColor').addEventListener('input',()=>{paintLimbEditor()});
+  $('undoLimb').onclick=()=>{limbPaths.pop();saveRigPart();paintLimbEditor()};
+  $('clearLimbs').onclick=()=>{limbPaths=[];saveRigPart();paintLimbEditor()};
   $('closeFigureEditor').onclick=closeFigureEditor;$('cancelFigure').onclick=closeFigureEditor;
   $('figureEditor').addEventListener('click',e=>{if(e.target===$('figureEditor'))closeFigureEditor()});
   $('createCustomFigure').onclick=()=>{
-    const name=$('customFigureName').value.trim()||'Custom Figure';
-    if(!limbPaths.length){showToast('Draw at least one limb first');return}
+    saveRigPart();const name=$('customFigureName').value.trim()||'Custom Figure';
+    const parts=Object.fromEntries(Object.entries(rigParts).filter(([,p])=>p.paths.length).map(([key,p])=>[key,{paths:p.paths.map(path=>path.map(pt=>({...pt}))),x:p.x,y:p.y,rotation:p.rotation,scale:p.scale}]));
+    if(!Object.keys(parts).length){showToast('Draw at least one body part first');return}
     const team=teams[0],color=$('customFigureColor').value,id='custom_'+Date.now();
     const f=createFighter([id,name.replace(/[&<>"']/g,''),color,'hollow',false,100,team.id]);
-    f.customDrawing={paths:limbPaths.map(path=>path.map(p=>({x:p.x,y:p.y})))};
-    selectedFighter=f;closeFigureEditor();renderCastRoster();renderFighterProfile();draw();showToast(name+' added to the cast');
+    f.customRig={parts,defaults:rigDefaults};
+    selectedFighter=f;closeFigureEditor();renderCastRoster();renderFighterProfile();draw();showToast(name+' assembled and added to the cast');
   };
   $('addFighterBtn').textContent='+ Custom figure';$('addFighterBtn').onclick=openFigureEditor;
   $('skillBtn').onclick=()=>fighterSkill(selectedFighter);
