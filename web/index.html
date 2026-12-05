@@ -67,15 +67,24 @@
     <div class="figure-editor" id="figureEditor" hidden>
       <div class="figure-editor-card" role="dialog" aria-modal="true" aria-labelledby="figureEditorTitle">
         <div class="figure-editor-head"><div><span class="eyebrow">CUSTOM CHARACTER</span><h2 id="figureEditorTitle">Create a figure</h2></div><button id="closeFigureEditor" class="editor-close" aria-label="Close">×</button></div>
-        <p class="editor-instructions">Draw the arms, legs, and any extra limbs on the canvas. The head and torso guide are shown faintly; only your strokes become part of the figure.</p>
+        <p class="editor-instructions">Draw one body part at a time. Then position, rotate, and resize each part to assemble your character. Select another part to keep building.</p>
         <div class="figure-editor-fields"><label>Figure name<input id="customFigureName" maxlength="24" value="My Figure" placeholder="Name your figure"></label><label>Line color<input id="customFigureColor" type="color" value="#8fc9ff"></label></div>
-        <canvas id="limbCanvas" width="240" height="200" aria-label="Draw your figure's limbs here"></canvas>
-        <div class="figure-editor-actions"><button id="undoLimb">Undo stroke</button><button id="clearLimbs">Clear drawing</button><span id="limbCount">0 strokes</span></div>
-        <div class="figure-editor-footer"><button id="cancelFigure">Cancel</button><button id="createCustomFigure" class="editor-create">Add custom figure</button></div>
+        <div class="rig-builder">
+          <label class="rig-part-label">PART<select id="rigPart"><option value="head">Head</option><option value="torso">Torso</option><option value="upperArmL">Upper arm (L)</option><option value="forearmL">Forearm (L)</option><option value="upperArmR">Upper arm (R)</option><option value="forearmR">Forearm (R)</option><option value="thighL">Thigh (L)</option><option value="lowerLegL">Lower leg (L)</option><option value="thighR">Thigh (R)</option><option value="lowerLegR">Lower leg (R)</option></select></label>
+          <div class="rig-canvases"><div><small>DRAW SELECTED PART</small><canvas id="limbCanvas" width="240" height="200" aria-label="Draw the selected body part"></canvas></div><div><small>ASSEMBLED PREVIEW</small><canvas id="rigPreview" width="240" height="200" aria-label="Preview assembled figure"></canvas></div></div>
+          <div class="figure-editor-actions"><button id="undoLimb">Undo stroke</button><button id="clearLimbs">Clear this part</button><span id="limbCount">No parts drawn</span></div>
+          <div class="rig-adjust">
+            <label>Move X <input id="rigX" type="range" min="-90" max="90" value="0"></label>
+            <label>Move Y <input id="rigY" type="range" min="-90" max="90" value="0"></label>
+            <label>Rotate <input id="rigRotate" type="range" min="-180" max="180" value="0"></label>
+            <label>Scale <input id="rigScale" type="range" min="25" max="200" value="100"></label>
+          </div>
+        </div>
+        <div class="figure-editor-footer"><button id="cancelFigure">Cancel</button><button id="createCustomFigure" class="editor-create">Assemble & add figure</button></div>
       </div>
     </div>
     <footer class="footer"><span>STICKWORLD <b>•</b> ANIMATOR VS. ANIMATION INSPIRED</span><span>A living city of stick figures.</span></footer>
   </main>
-  <script src="app.js?v=custom-limb-editor-20261205"></script>
+  <script src="app.js?v=modular-rig-builder-20261205"></script>
 </body>
 </html>
