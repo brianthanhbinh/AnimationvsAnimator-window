@@ -107,8 +107,24 @@
     }
     f.cooldown=.6;slashFX(f,t);hitFighter(t,9+Math.random()*4,f);
   }
+  function runCustomSkill(f){
+    const pack=f.customPack,skill=pack&&pack.skill;if(!skill)return false;
+    const target=enemyOf(f);const actions=Array.isArray(skill.actions)?skill.actions:[];
+    f.skillCooldown=Math.max(.5,Number(skill.cooldown)||5);f.effect=.9;
+    for(const action of actions){
+      const amount=clamp(Number(action.amount)||0,0,1000);
+      if(action.type==='damage_target'&&target){hitFighter(target,amount||10,f);burstFX(target.x,target.y-24,action.color||f.color,1)}
+      else if(action.type==='heal_self'){f.hp=Math.min(f.maxHp,f.hp+(amount||10));burstFX(f.x,f.y-24,action.color||'#9ce6a3',.8)}
+      else if(action.type==='heal_team'){fighters.filter(x=>x.active&&x.team===f.team&&x!==f).forEach(x=>{x.hp=Math.min(x.maxHp,x.hp+(amount||10));burstFX(x.x,x.y-24,action.color||'#9ce6a3',.55)})}
+      else if(action.type==='dash_to_target'&&target){const dx=target.x-f.x,dy=target.y-f.y,d=Math.hypot(dx,dy)||1;f.x=clamp(target.x-dx/d*55,45,WORLD.w-45);f.y=clamp(target.y-dy/d*55,45,WORLD.h-45);f.facing=dx>=0?1:-1;burstFX(f.x,f.y-24,action.color||f.color,.8)}
+      else if(action.type==='area_damage'){fighters.filter(x=>x.active&&x!==f&&x.team!==f.team&&Math.hypot(x.x-f.x,x.y-f.y)<(Number(action.radius)||130)).forEach(x=>hitFighter(x,amount||8,f));burstFX(f.x,f.y-24,action.color||f.color,1.6)}
+      else if(action.type==='shield'){f.shieldUntil=performance.now()+Math.min(10000,amount||2500);f.effect=1.2;burstFX(f.x,f.y-24,action.color||'#8fc9ff',1.3)}
+    }
+    showToast(f.name+' used '+(skill.name||'a custom ability'));renderFighterProfile();return true;
+  }
   function fighterSkill(f){
     if(!f||!f.active||(!f.special&&f.id!=='mitsi')||f.skillCooldown>0){showToast('Special is not ready');return}
+    if(f.customPack){runCustomSkill(f);return}
     if(f.id==='mitsi'){f.skillCooldown=6;f.effect=1.1;burstFX(f.x,f.y-26,'#f2e9d2',1.4);const allies=[...fighters.filter(x=>x.active&&x.team===f.team&&x!==f),...residents.filter(x=>x.hp<x.maxHp)];allies.forEach(x=>{x.hp=Math.min(x.maxHp,x.hp+x.maxHp*.22);burstFX(x.x,x.y-24,'#9ce6a3',.4)});showToast('Mitsi healed her friends');renderFighterProfile();return}
     let t=enemyOf(f);
     if(f.id==='tdl'){
@@ -256,7 +272,7 @@
     ctx.fillStyle='#47545b';ctx.fillRect(-12,8,24,3);ctx.fillStyle=f.hp/f.maxHp>.5?'#8fcf74':'#e48c76';ctx.fillRect(-12,8,24*Math.max(0,f.hp/f.maxHp),3);
     ctx.restore();
   }
-  function updateFighters(dt){for(let f of fighters){if(!f.active)continue;if(f.id==='mitsi'||f.id==='corn_dog'){f.phase+=dt*5;f.cooldown=Math.max(0,f.cooldown-dt);f.skillCooldown=Math.max(0,f.skillCooldown-dt);f.effect=Math.max(0,f.effect-dt);continue}f.phase+=dt*5;f.cooldown=Math.max(0,f.cooldown-dt);f.skillCooldown=Math.max(0,f.skillCooldown-dt);f.effect=Math.max(0,f.effect-dt);f.stun=Math.max(0,f.stun-dt);if(Math.abs(f.vy)>.01){f.y+=f.vy*dt;f.vy+=34*dt;if(f.y>610){f.y=610;f.vy=0}}if(!autoBattle||f.stun>0){f.x=clamp(f.x+f.vx*dt*22,45,WORLD.w-45);f.vx*=.88;continue}let t=enemyOf(f);if(!t)continue;let dx=t.x-f.x,dy=t.y-f.y,dist=Math.hypot(dx,dy)||1;f.facing=dx>=0?1:-1;if(f.lastEnemyHp!==null)nnLearn(f.brain,((f.lastEnemyHp-t.hp)-(f.lastSelfHp-f.hp)*1.2)/Math.max(1,f.maxHp));f.lastEnemyHp=t.hp;f.lastSelfHp=f.hp;let out=nnForward(f.brain,[clamp(dx/260,-1,1),clamp(dy/160,-1,1),f.hp/f.maxHp*2-1,t.hp/t.maxHp*2-1,clamp(f.cooldown/1.5,0,1),0]);if(f.id==='tdl'){const desired=105;if(dist>desired+24){let speed=47+Math.max(0,out[1])*24;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*3);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-15,15)}else if(dist<desired-24){f.vx-=dx/dist*24*dt;f.x+=f.vx*dt;f.y-=dy/dist*14*dt}else{f.x+=Math.cos(f.phase*1.7)*17*dt;f.y+=Math.sin(f.phase*1.7)*12*dt}if(f.cooldown<=0&&dist<205&&out[0]>-.65)fighterAttack(f,t);if(f.skillCooldown<=0&&dist<245&&out[2]>-.55)fighterSkill(f)}else{if(dist>44){let speed=31+Math.max(0,out[1])*27;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*2.4);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-12,12)}else if(f.cooldown<=0&&out[0]>-.45)fighterAttack(f,t);if(f.special&&f.skillCooldown<=0&&dist<165&&out[2]>-.25)fighterSkill(f)}f.x=clamp(f.x,45,WORLD.w-45);f.y=clamp(f.y,45,WORLD.h-45)}updateCombatFX(dt)}
+  function updateFighters(dt){for(let f of fighters){if(!f.active)continue;if(f.id==='mitsi'||f.id==='corn_dog'){f.phase+=dt*5;f.cooldown=Math.max(0,f.cooldown-dt);f.skillCooldown=Math.max(0,f.skillCooldown-dt);f.effect=Math.max(0,f.effect-dt);continue}f.phase+=dt*5;f.cooldown=Math.max(0,f.cooldown-dt);f.skillCooldown=Math.max(0,f.skillCooldown-dt);f.effect=Math.max(0,f.effect-dt);f.stun=Math.max(0,f.stun-dt);if(Math.abs(f.vy)>.01){f.y+=f.vy*dt;f.vy+=34*dt;if(f.y>610){f.y=610;f.vy=0}}if(!autoBattle||f.stun>0){f.x=clamp(f.x+f.vx*dt*22,45,WORLD.w-45);f.vx*=.88;continue}let t=enemyOf(f);if(!t)continue;let dx=t.x-f.x,dy=t.y-f.y,dist=Math.hypot(dx,dy)||1;f.facing=dx>=0?1:-1;if(f.lastEnemyHp!==null)nnLearn(f.brain,((f.lastEnemyHp-t.hp)-(f.lastSelfHp-f.hp)*1.2)/Math.max(1,f.maxHp));f.lastEnemyHp=t.hp;f.lastSelfHp=f.hp;let out=nnForward(f.brain,[clamp(dx/260,-1,1),clamp(dy/160,-1,1),f.hp/f.maxHp*2-1,t.hp/t.maxHp*2-1,clamp(f.cooldown/1.5,0,1),0]);if(f.customPack){const cfg=f.customPack.behavior||{},desired=clamp(Number(cfg.preferredRange)||85,35,300);if(dist>desired+18){const speed=clamp(Number(cfg.moveSpeed)||40,5,160);f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*2.5);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-14,14)}else if(f.cooldown<=0&&dist<clamp(Number(cfg.attackRange)||48,20,180)){fighterAttack(f,t)}if(f.skillCooldown<=0&&dist<clamp(Number(cfg.skillRange)||180,30,400))fighterSkill(f)}else if(f.id==='tdl'){const desired=105;if(dist>desired+24){let speed=47+Math.max(0,out[1])*24;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*3);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-15,15)}else if(dist<desired-24){f.vx-=dx/dist*24*dt;f.x+=f.vx*dt;f.y-=dy/dist*14*dt}else{f.x+=Math.cos(f.phase*1.7)*17*dt;f.y+=Math.sin(f.phase*1.7)*12*dt}if(f.cooldown<=0&&dist<205&&out[0]>-.65)fighterAttack(f,t);if(f.skillCooldown<=0&&dist<245&&out[2]>-.55)fighterSkill(f)}else{if(dist>44){let speed=31+Math.max(0,out[1])*27;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*2.4);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-12,12)}else if(f.cooldown<=0&&out[0]>-.45)fighterAttack(f,t);if(f.special&&f.skillCooldown<=0&&dist<165&&out[2]>-.25)fighterSkill(f)}f.x=clamp(f.x,45,WORLD.w-45);f.y=clamp(f.y,45,WORLD.h-45)}updateCombatFX(dt)}
 
   function renderTeams(){const el=$('teamList');if(!el)return;el.innerHTML=teams.map(t=>'<div class="team-row"><input data-team-name="'+t.id+'" value="'+t.name.replace(/"/g,'&quot;')+'" maxlength="24"><input type="color" data-team-color="'+t.id+'" value="'+t.color+'"><button data-team-delete="'+t.id+'" '+(teams.length<2?'disabled':'')+'>Delete</button><button data-team-assign="'+t.id+'">Assign</button></div>').join('');el.querySelectorAll('[data-team-name]').forEach(x=>x.onchange=()=>{const t=teams.find(t=>t.id===+x.dataset.teamName);if(t)t.name=x.value.trim()||'Team'});el.querySelectorAll('[data-team-color]').forEach(x=>x.oninput=()=>{const t=teams.find(t=>t.id===+x.dataset.teamColor);if(t){t.color=x.value;fighters.filter(f=>f.team===t.id&&f.id.startsWith('custom_')).forEach(f=>f.color=t.color)}});el.querySelectorAll('[data-team-delete]').forEach(x=>x.onclick=()=>{if(teams.length<2)return;const id=+x.dataset.teamDelete,other=teams.find(t=>t.id!==id);fighters.filter(f=>f.team===id).forEach(f=>f.team=other.id);teams=teams.filter(t=>t.id!==id);renderTeams();renderFighterProfile();renderCastRoster()});el.querySelectorAll('[data-team-assign]').forEach(x=>x.onclick=()=>{if(selectedFighter){selectedFighter.team=+x.dataset.teamAssign;renderFighterProfile();renderCastRoster()}})}
   function seed(){for(let i=0;i<320;i++)spawnOne();feed('⌂','The city is thriving','Victim and Mitsi’s company has grown into a major part of city life.');feed('⚙','Repairs and deliveries','Workers are moving between workshops, offices and homes.');}
@@ -501,5 +517,24 @@
   $('roleFilters').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(!b)return;filter=b.dataset.role;$('roleFilters').querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderResidents();draw()});
   window.addEventListener('resize',resize);
   const tips=['The city connects to suburbs, farmland, woodland and lakeside homes.','Hollow-headed artificial figures have open, unfilled heads.','Solid-headed internet figures have filled heads matching their body color.','Residents can live beyond the city centre.','Select a named character to inspect their model and behavior.'];setInterval(()=>$('tipText').textContent=pick(tips),12000);
-  seed();seedCast();renderTeams();renderResidents();renderFeed();resize();center();requestAnimationFrame(tick);
+  async function loadCustomCharacterPacks(){
+    try{
+      const response=await fetch('custom-characters/manifest.json',{cache:'no-store'});
+      if(!response.ok)return;
+      const manifest=await response.json();
+      for(const entry of (manifest.characters||[])){
+        try{
+          const res=await fetch('custom-characters/'+encodeURIComponent(entry.id)+'/character.json');
+          if(!res.ok)continue;const pack=await res.json();
+          if(!/^[a-z0-9_-]{1,40}$/.test(pack.id||'')||!pack.name)continue;
+          const team=teams.find(t=>t.id===Number(pack.team))||teams[0];
+          const hp=clamp(Number(pack.hp)||100,1,10000);
+          const f=createFighter(['custom_'+pack.id,String(pack.name).slice(0,32),/^#[0-9a-f]{6}$/i.test(pack.color||'')?pack.color:'#8fc9ff',pack.model||'hollow',true,hp,team.id]);
+          f.customPack=pack;f.maxHp=hp;f.hp=hp;f.active=true;
+        }catch(err){console.warn('Could not load custom character pack:',entry.id,err)}
+      }
+      renderCastRoster();if(selectedFighter)renderFighterProfile();
+    }catch(err){console.info('No custom character manifest loaded yet')}
+  }
+  seed();seedCast();loadCustomCharacterPacks();renderTeams();renderResidents();renderFeed();resize();center();requestAnimationFrame(tick);
 })();
