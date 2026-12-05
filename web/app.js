@@ -194,7 +194,6 @@
     if(f.customDrawing){
       ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=3.2;
       for(const path of f.customDrawing.paths){if(path.length<2)continue;ctx.beginPath();path.forEach((p,i)=>{const x=(p.x-120)*.22,y=(p.y-20)*.22-39;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
-      ctx.beginPath();ctx.arc(0,-39,7.2,0,Math.PI*2);ctx.stroke();
     }else if(f.model==='pixel'){
       ctx.lineCap='square';ctx.lineJoin='miter';ctx.lineWidth=4;
       ctx.beginPath();ctx.moveTo(0,-30+bob);ctx.lineTo(0,-11);ctx.moveTo(0,-24+bob);ctx.lineTo(-8,-17);ctx.lineTo(-8,-12);ctx.moveTo(0,-24+bob);ctx.lineTo(8,-17);ctx.lineTo(8,-12);ctx.moveTo(0,-11);ctx.lineTo(-5+walk,-1);ctx.moveTo(0,-11);ctx.lineTo(5-walk,-1);ctx.stroke();
@@ -471,7 +470,7 @@
     const name=$('customFigureName').value.trim()||'Custom Figure';
     if(!limbPaths.length){showToast('Draw at least one limb first');return}
     const team=teams[0],color=$('customFigureColor').value,id='custom_'+Date.now();
-    const f=createFighter([id,name,color,'solid',false,100,team.id]);
+    const f=createFighter([id,name.replace(/[&<>"']/g,''),color,'hollow',false,100,team.id]);
     f.customDrawing={paths:limbPaths.map(path=>path.map(p=>({x:p.x,y:p.y})))};
     selectedFighter=f;closeFigureEditor();renderCastRoster();renderFighterProfile();draw();showToast(name+' added to the cast');
   };
