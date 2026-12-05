@@ -2264,7 +2264,7 @@ class StickmanPet:
             self.vy += 1.15
             cand_x = self.x + self.vx
             cand_y = self.y + self.vy
-            if self._hits_window_side(cand_x, cand_y, windows):
+            if self._hits_window_side(cand_x, cand_y, collision_windows):
                 self.vx = -self.vx * 0.5
                 self.facing *= -1
                 cand_x = self.x + self.vx
