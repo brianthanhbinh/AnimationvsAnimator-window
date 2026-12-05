@@ -3362,9 +3362,10 @@ def start_control_panel(shared_state):
 
     painter_toolbar = ttk.Frame(painter_tab, padding=6)
     painter_toolbar.pack(fill="x")
-    painter_tool = tk.StringVar(value="rectangle")
+    painter_tool = tk.StringVar(value="brush")
     painter_color = {"value": "#e53935"}
-    painter_start = {"point": None, "preview": None}
+    painter_start = {"point": None, "preview": None, "points": []}
+    painter_brush_size = tk.IntVar(value=8)
     painter_canvas = tk.Canvas(
         painter_tab, bg="#202936", cursor="crosshair",
         highlightthickness=2, highlightbackground="#718096"
@@ -3373,8 +3374,21 @@ def start_control_panel(shared_state):
     ttk.Label(painter_toolbar, text="Tool").pack(side="left")
     ttk.Combobox(
         painter_toolbar, textvariable=painter_tool,
-        values=("rectangle", "circle", "triangle", "line", "eraser"), state="readonly", width=11
+        values=("brush", "eraser", "rectangle", "circle", "triangle", "line"),
+        state="readonly", width=11
     ).pack(side="left", padx=5)
+    ttk.Label(painter_toolbar, text="Size").pack(side="left", padx=(8, 2))
+    ttk.Scale(
+        painter_toolbar, from_=1, to=40, orient="horizontal",
+        variable=painter_brush_size, length=115
+    ).pack(side="left")
+    painter_size_label = ttk.Label(painter_toolbar, text="8 px")
+    painter_size_label.pack(side="left", padx=3)
+    painter_brush_size.trace_add(
+        "write", lambda *_: painter_size_label.configure(
+            text=f"{painter_brush_size.get()} px"
+        )
+    )
 
     def choose_painter_color():
         from tkinter import colorchooser
@@ -3419,24 +3433,63 @@ def start_control_panel(shared_state):
                     x, y, x+w, y+h, fill=shape["color"], width=8,
                     capstyle=tk.ROUND
                 )
+            elif shape["kind"] == "brush":
+                pts = shape.get("points", [])
+                if len(pts) == 1:
+                    px, py = pts[0]
+                    radius = max(1, shape.get("size", 8)) / 2
+                    painter_canvas.create_oval(
+                        x + px - radius, y + py - radius,
+                        x + px + radius, y + py + radius,
+                        fill=shape["color"], outline=shape["color"]
+                    )
+                elif len(pts) > 1:
+                    coords = []
+                    for px, py in pts:
+                        coords.extend((x + px, y + py))
+                    painter_canvas.create_line(
+                        *coords, fill=shape["color"],
+                        width=shape.get("size", 8), capstyle=tk.ROUND,
+                        joinstyle=tk.ROUND, smooth=True, splinesteps=12
+                    )
             else:
                 painter_canvas.create_rectangle(
                     x, y, x+w, y+h, fill=shape["color"],
                     outline="#ffffff", width=2
                 )
         if painter_start["preview"]:
-            x1, y1, x2, y2 = painter_start["preview"]
-            painter_canvas.create_rectangle(
-                x1, y1, x2, y2, outline="#ffffff", dash=(4, 3), width=2
-            )
+            if painter_tool.get() == "brush":
+                pts = painter_start.get("points", [])
+                if len(pts) == 1:
+                    px, py = pts[0]
+                    radius = max(1, painter_brush_size.get()) / 2
+                    painter_canvas.create_oval(
+                        px-radius, py-radius, px+radius, py+radius,
+                        fill=painter_color["value"], outline=painter_color["value"]
+                    )
+                elif len(pts) > 1:
+                    coords = [v for point in pts for v in point]
+                    painter_canvas.create_line(
+                        *coords, fill=painter_color["value"],
+                        width=painter_brush_size.get(), capstyle=tk.ROUND,
+                        joinstyle=tk.ROUND, smooth=True
+                    )
+            else:
+                x1, y1, x2, y2 = painter_start["preview"]
+                painter_canvas.create_rectangle(
+                    x1, y1, x2, y2, outline="#ffffff", dash=(4, 3), width=2
+                )
         root.after(45, painter_redraw)
 
     def painter_erase_at(px, py):
+        radius = max(4, painter_brush_size.get()) / 2
         with shared_state.lock:
             shared_state.painter_shapes[:] = [
                 shape for shape in shared_state.painter_shapes
-                if not (shape["x"] <= px <= shape["x"] + shape["w"]
-                        and shape["y"] <= py <= shape["y"] + shape["h"])
+                if not (
+                    shape["x"] - radius <= px <= shape["x"] + shape["w"] + radius
+                    and shape["y"] - radius <= py <= shape["y"] + shape["h"] + radius
+                )
             ]
 
     def painter_press(event):
@@ -3445,6 +3498,7 @@ def start_control_panel(shared_state):
             painter_erase_at(*point)
             return
         painter_start["point"] = point
+        painter_start["points"] = [point] if painter_tool.get() == "brush" else []
         painter_start["preview"] = (point[0], point[1], point[0], point[1])
 
     def painter_clamp(event):
@@ -3461,16 +3515,41 @@ def start_control_panel(shared_state):
         if painter_start["point"] is None:
             return
         x0, y0 = painter_start["point"]
-        painter_start["preview"] = (x0, y0, x1, y1)
+        if painter_tool.get() == "brush":
+            points = painter_start["points"]
+            if not points or (x1 - points[-1][0]) ** 2 + (y1 - points[-1][1]) ** 2 >= 4:
+                points.append((x1, y1))
+            painter_start["preview"] = (x0, y0, x1, y1)
+        else:
+            painter_start["preview"] = (x0, y0, x1, y1)
 
     def painter_release(event):
         if painter_tool.get() == "eraser" or painter_start["point"] is None:
             return
         x0, y0 = painter_start["point"]
         x1, y1 = painter_clamp(event)
+        kind = painter_tool.get()
+        points = list(painter_start.get("points", []))
         painter_start["point"] = None
         painter_start["preview"] = None
-        kind = painter_tool.get()
+        painter_start["points"] = []
+        if kind == "brush":
+            if not points or points[-1] != (x1, y1):
+                points.append((x1, y1))
+            left = min(p[0] for p in points)
+            top = min(p[1] for p in points)
+            local_points = [(float(px-left), float(py-top)) for px, py in points]
+            width = max(1.0, max(p[0] for p in points) - left)
+            height = max(1.0, max(p[1] for p in points) - top)
+            with shared_state.lock:
+                shared_state.painter_shapes.append({
+                    "kind": "brush", "x": float(left), "y": float(top),
+                    "w": width, "h": height, "vy": 0.0,
+                    "points": local_points, "size": int(painter_brush_size.get()),
+                    "color": painter_color["value"], "hit_cooldown": 0.0,
+                    "landed": False,
+                })
+            return
         if kind == "line":
             x, y = x0, y0
             w, h = x1 - x0, y1 - y0
