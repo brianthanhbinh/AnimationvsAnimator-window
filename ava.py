@@ -339,25 +339,32 @@ def _load_hazard_multi_pngs():
 
 
 class NeuralCombatBrain:
-    """Tiny online-trained neural policy; pure Python, no external ML packages."""
-    INPUTS = 6
-    HIDDEN = 8
-    OUTPUTS = 3
+    """Small persistent neural action policy; pure Python, no ML dependencies."""
+    INPUTS = 20
+    HIDDEN = 16
 
-    def __init__(self, seed=0):
+    def __init__(self, char_id, actions, seed=0):
+        self.char_id = char_id
+        self.actions = list(actions)
+        self.outputs_count = len(self.actions)
         rng = random.Random(seed)
-        self.w1 = [[rng.uniform(-0.45, 0.45) for _ in range(self.INPUTS)] for _ in range(self.HIDDEN)]
-        self.b1 = [rng.uniform(-0.15, 0.15) for _ in range(self.HIDDEN)]
-        self.w2 = [[rng.uniform(-0.35, 0.35) for _ in range(self.HIDDEN)] for _ in range(self.OUTPUTS)]
-        self.b2 = [0.0] * self.OUTPUTS
+        self.w1 = [[rng.uniform(-0.30, 0.30) for _ in range(self.INPUTS)] for _ in range(self.HIDDEN)]
+        self.b1 = [rng.uniform(-0.10, 0.10) for _ in range(self.HIDDEN)]
+        self.w2 = [[rng.uniform(-0.25, 0.25) for _ in range(self.HIDDEN)] for _ in range(self.outputs_count)]
+        self.b2 = [0.0] * self.outputs_count
         self.last = None
-        self.learning_rate = 0.018
+        self.learning_rate = 0.012
+        self.save_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ava_brains", f"{char_id}.json")
+        self.load()
 
     @staticmethod
     def _tanh(x):
         return math.tanh(max(-8.0, min(8.0, x)))
 
     def forward(self, features):
+        features = list(features[:self.INPUTS])
+        if len(features) < self.INPUTS:
+            features.extend([0.0] * (self.INPUTS - len(features)))
         hidden = [
             self._tanh(sum(w * x for w, x in zip(row, features)) + bias)
             for row, bias in zip(self.w1, self.b1)
@@ -370,23 +377,62 @@ class NeuralCombatBrain:
 
     def decide(self, features):
         hidden, outputs = self.forward(features)
-        # Outputs represent aggression, mobility, and special-skill priority.
-        self.last = (list(features), hidden, list(outputs))
+        self.last = (hidden, list(outputs))
         return outputs
 
     def learn(self, reward):
         if self.last is None:
             return
-        features, hidden, outputs = self.last
-        reward = max(-1.0, min(1.0, reward))
+        hidden, outputs = self.last
+        reward = max(-1.0, min(1.0, float(reward)))
         rate = self.learning_rate * reward
-        for i in range(self.OUTPUTS):
-            # Reinforce the decisions that preceded a good exchange; discourage bad ones.
+        for i in range(self.outputs_count):
             error = (1.0 - outputs[i] * outputs[i]) * rate
             for j in range(self.HIDDEN):
-                self.w2[i][j] = max(-2.0, min(2.0, self.w2[i][j] + error * hidden[j]))
-            self.b2[i] = max(-2.0, min(2.0, self.b2[i] + error))
+                self.w2[i][j] = max(-2.5, min(2.5, self.w2[i][j] + error * hidden[j]))
+            self.b2[i] = max(-2.5, min(2.5, self.b2[i] + error))
         self.last = None
+
+    def load(self):
+        try:
+            with open(self.save_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("version") != 1 or data.get("actions") != self.actions:
+                return
+            w1, b1, w2, b2 = data["w1"], data["b1"], data["w2"], data["b2"]
+            if (len(w1) != self.HIDDEN or len(b1) != self.HIDDEN
+                    or len(w2) != self.outputs_count or len(b2) != self.outputs_count
+                    or any(len(row) != self.INPUTS for row in w1)
+                    or any(len(row) != self.HIDDEN for row in w2)):
+                return
+            self.w1 = [[float(v) for v in row] for row in w1]
+            self.b1 = [float(v) for v in b1]
+            self.w2 = [[float(v) for v in row] for row in w2]
+            self.b2 = [float(v) for v in b2]
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+
+    def save(self):
+        try:
+            folder = os.path.dirname(self.save_path)
+            os.makedirs(folder, exist_ok=True)
+            data = {
+                "version": 1,
+                "character": self.char_id,
+                "actions": self.actions,
+                "inputs": self.INPUTS,
+                "hidden": self.HIDDEN,
+                "w1": self.w1,
+                "b1": self.b1,
+                "w2": self.w2,
+                "b2": self.b2,
+            }
+            temp_path = self.save_path + ".tmp"
+            with open(temp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, separators=(",", ":"))
+            os.replace(temp_path, self.save_path)
+        except OSError:
+            pass
 
 
 class StickmanPet:
@@ -429,7 +475,16 @@ class StickmanPet:
         self.is_purple = char_id == "purple"
         self.is_hazard = char_id == "hazard"
         self.is_ballista = char_id == "ballista"
-        self.brain = NeuralCombatBrain(sum((i + 1) * ord(c) for i, c in enumerate(char_id)))
+        brain_actions = ["left", "right", "jump", "slide"] + (["skill1"] if has_special else [])
+        self.brain = NeuralCombatBrain(
+            char_id,
+            brain_actions,
+            sum((i + 1) * ord(c) for i, c in enumerate(char_id)),
+        )
+        self.brain_action_values = {name: 0.0 for name in brain_actions}
+        self._brain_save_timer = 0.0
+        self._brain_screen_timer = 0.0
+        self._brain_screen_features = [0.0] * 9
         self._brain_last_self_hp = self.hp
         self._brain_last_enemy_hp = None
         self.draw_color = 0x00FFFFFF
@@ -1940,14 +1995,54 @@ class StickmanPet:
             self._brain_last_enemy_hp = None
         self._brain_last_self_hp = self.hp
 
-        brain_aggression, brain_mobility, brain_special = self.brain.decide((
-            max(-1.0, min(1.0, ((enemy_target.x - self.x) / 260.0))) if enemy_target else 0.0,
-            max(-1.0, min(1.0, ((enemy_target.y - self.y) / 160.0))) if enemy_target else 0.0,
+        # Sample a tiny 3x3 patch around the character a few times per second.
+        # GetPixel reads the real desktop, so the policy can react to visible surroundings.
+        self._brain_screen_timer -= dt
+        if self._brain_screen_timer <= 0.0:
+            samples = []
+            for oy in (-68, -40, -12):
+                for ox in (-22, 0, 22):
+                    pixel = int(gdi32.GetPixel(self.hdc_screen, int(self.x + ox), int(self.y + oy)))
+                    if pixel == -1 or pixel == 0xFFFFFFFF:
+                        samples.append(0.0)
+                    else:
+                        red = pixel & 255
+                        green = (pixel >> 8) & 255
+                        blue = (pixel >> 16) & 255
+                        samples.append((0.299 * red + 0.587 * green + 0.114 * blue) / 127.5 - 1.0)
+            self._brain_screen_features = samples
+            self._brain_screen_timer = 0.18
+
+        enemy_dx = (enemy_target.x - self.x) if enemy_target else 0.0
+        enemy_dy = (enemy_target.y - self.y) if enemy_target else 0.0
+        brain_features = self._brain_screen_features + [
+            max(-1.0, min(1.0, self.x / max(1.0, screen_w) * 2.0 - 1.0)),
+            max(-1.0, min(1.0, self.y / 1200.0 * 2.0 - 1.0)),
+            max(-1.0, min(1.0, self.vx / 12.0)),
+            max(-1.0, min(1.0, self.vy / 16.0)),
+            max(-1.0, min(1.0, (cx - self.x) / max(1.0, screen_w) * 2.0)),
+            max(-1.0, min(1.0, (cy - self.y) / 600.0)),
+            max(-1.0, min(1.0, enemy_dx / 260.0)),
+            max(-1.0, min(1.0, enemy_dy / 160.0)),
             max(-1.0, min(1.0, (self.hp / max(1.0, self.max_hp)) * 2.0 - 1.0)),
-            max(-1.0, min(1.0, (enemy_target.hp / max(1.0, enemy_target.max_hp)) * 2.0 - 1.0)) if enemy_target else 0.0,
             max(-1.0, min(1.0, self.attack_cooldown / 1.5)),
-            max(-1.0, min(1.0, cursor_speed / 30.0)),
-        ))
+            max(-1.0, min(1.0, self.special_cooldown / 4.0)),
+        ]
+        brain_outputs = self.brain.decide(brain_features)
+        self.brain_action_values = dict(zip(self.brain.actions, brain_outputs))
+        brain_left = self.brain_action_values.get("left", -1.0)
+        brain_right = self.brain_action_values.get("right", -1.0)
+        brain_jump = self.brain_action_values.get("jump", -1.0)
+        brain_slide = self.brain_action_values.get("slide", -1.0)
+        brain_special = self.brain_action_values.get("skill1", -1.0)
+        brain_aggression = brain_right - brain_left
+        brain_mobility = max(brain_jump, brain_slide)
+
+        # Save learned weights regularly; cleanup() also performs a final save.
+        self._brain_save_timer += dt
+        if self._brain_save_timer >= 10.0:
+            self.brain.save()
+            self._brain_save_timer = 0.0
 
         if self.big_hit_timer > 0:
             self.big_hit_timer = max(0.0, self.big_hit_timer - dt)
@@ -2318,8 +2413,12 @@ class StickmanPet:
                 dx = enemy_target.x - self.x
                 dy = enemy_target.y - self.y
                 self.facing = 1 if dx >= 0 else -1
+                if brain_right - brain_left > 0.38:
+                    self.facing = 1
+                elif brain_left - brain_right > 0.38:
+                    self.facing = -1
 
-                if self.has_special and self.special_cooldown <= 0 and abs(dx) < 260 and brain_special > -0.35:
+                if self.has_special and self.special_cooldown <= 0 and abs(dx) < 260 and brain_special > 0.12:
                     self._trigger_special_ability(
                         target=enemy_target,
                         cx=cx,
@@ -2330,7 +2429,10 @@ class StickmanPet:
                         kill_target_cb=kill_target_cb,
                     )
                 elif abs(dx) > (42 + reach_bonus):
-                    if 70 < abs(dx) < 135 and self.attack_cooldown <= 0 and random.random() < (0.025 + max(0.0, brain_mobility) * 0.10):
+                    if self.attack_cooldown <= 0 and (
+                        brain_slide > 0.42
+                        or (70 < abs(dx) < 135 and random.random() < (0.025 + max(0.0, brain_mobility) * 0.10))
+                    ):
                         self.state = "slide"
                         self.slide_timer = 0.34
                         self.attack_cooldown = 0.9
@@ -2342,7 +2444,7 @@ class StickmanPet:
                         else:
                             self.vx = step_vx
                             self.x += self.vx
-                        if (dy < -45 or self.can_fly()) and abs(dx) < 160 and random.random() < (0.025 + max(0.0, brain_mobility) * 0.12):
+                        if (brain_jump > 0.42 or ((dy < -45 or self.can_fly()) and abs(dx) < 160 and random.random() < (0.025 + max(0.0, brain_mobility) * 0.12))):
                             self._launch_flight_or_jump(vx_scale=1.05, vy_jump=-12.8)
                         self.phase += dt * 14
                 else:
@@ -2859,6 +2961,7 @@ class StickmanPet:
         )
 
     def cleanup(self):
+        self.brain.save()
         gdi32.SelectObject(self.hdc_mem, self.old_bmp)
         gdi32.DeleteObject(self.hbmp)
         gdi32.DeleteDC(self.hdc_mem)
