@@ -137,8 +137,9 @@
     if(!f.active)return;
     ctx.save();
     ctx.translate(f.x,f.y+Math.sin(f.phase*2)*1.2);
-    ctx.scale(f.facing||1,1);
-    const stature=f.id==='ballista'?.72:(['tco','tdl','victim','agent','primal'].includes(f.id)?1.16:1);
+    // Facing mirrors horizontally only; character height and width share one stature scale.
+    ctx.scale(f.facing<0?-1:1,1);
+    const stature=f.id==='ballista'?.78:(['tco','tdl','victim','agent','primal'].includes(f.id)?1.08:1);
     ctx.scale(stature,stature);
     const bob=Math.sin(f.phase*3)*1.3,walk=Math.sin(f.phase*2.3)*4.5;
     const ink=f.color;
@@ -212,7 +213,23 @@
   function feed(icon,title,detail){feedEvents.unshift({icon,title,detail,time:Math.floor(gameTime/60)+':'+String(Math.floor(gameTime%60)).padStart(2,'0')});feedEvents=feedEvents.slice(0,5);renderFeed()}
   function renderFeed(){$('activityFeed').innerHTML=feedEvents.map(e=>'<div class="activity-item"><span class="activity-icon">'+e.icon+'</span><div><b>'+e.title+'</b><br>'+e.detail+'<small>Day '+day+' · '+e.time+'</small></div></div>').join('')}
   function showToast(s){const el=$('toast');el.textContent=s;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1900)}
-  function resize(){const rect=wrap.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.floor(rect.width*dpr);canvas.height=Math.floor(rect.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
+  function resize(){
+    const rect=wrap.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    // Keep the CSS size and backing bitmap in the same aspect ratio.
+    // Independent rounded backing dimensions avoid browser resampling distortion.
+    const pixelWidth=Math.max(1,Math.round(rect.width*dpr));
+    const pixelHeight=Math.max(1,Math.round(rect.height*dpr));
+    canvas.style.width=rect.width+'px';
+    canvas.style.height=rect.height+'px';
+    if(canvas.width!==pixelWidth)canvas.width=pixelWidth;
+    if(canvas.height!==pixelHeight)canvas.height=pixelHeight;
+    const scaleX=canvas.width/rect.width;
+    const scaleY=canvas.height/rect.height;
+    ctx.setTransform(scaleX,0,0,scaleY,0,0);
+    draw();
+  }
   function worldPoint(sx,sy){return{x:(sx-camera.x)/camera.zoom,y:(sy-camera.y)/camera.zoom}}
   function screenPoint(x,y){return{x:x*camera.zoom+camera.x,y:y*camera.zoom+camera.y}}
   function roundRect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}}
@@ -260,7 +277,10 @@
     drawCombatFX();ctx.restore();
   }
   function drawStick(r){
-    ctx.save();ctx.translate(r.x,r.y+Math.sin(r.phase)*1.2);ctx.scale(r.size,r.size);
+    ctx.save();
+    // Residents only use uniform scaling: never stretch a stick figure to fit the canvas.
+    const figureScale=clamp(Number.isFinite(r.size)?r.size:1,.82,1.16);
+    ctx.translate(r.x,r.y+Math.sin(r.phase)*1.2);ctx.scale(figureScale,figureScale);
     const bob=Math.sin(r.phase*2)*1.1,leg=Math.sin(r.phase*1.8)*3.5,arm=Math.cos(r.phase*1.8)*2.5;
     if(selected===r){ctx.strokeStyle='#d8a64c';ctx.lineWidth=1.6;ctx.setLineDash([3,3]);ctx.beginPath();ctx.ellipse(0,-15,13,22,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
     ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=r.color;ctx.lineWidth=2.8;
