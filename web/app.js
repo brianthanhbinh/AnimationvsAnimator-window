@@ -207,12 +207,10 @@
       ctx.strokeStyle='#30343a';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(0,headY-4);ctx.lineTo(0,headY+2);ctx.moveTo(0,headY+5);ctx.lineTo(0,headY+5.5);ctx.stroke();
     }else if(f.model==='hollow'){
       ctx.strokeStyle=f.color;ctx.lineWidth=f.id==='tdl'?2.1:2.5;ctx.beginPath();
-      if(f.id==='tsc'||f.id==='tco'){
-        // TSC and TCO have clean, geometrically circular hollow heads.
-        ctx.ellipse(0,headY,8.2,8.2,0,0,Math.PI*2);
-      }else if(f.id==='tdl'){ctx.ellipse(0,headY,5.8,8.5,0,0,Math.PI*2)}
-      else{ctx.ellipse(0,headY,7.2,8.2,0,0,Math.PI*2)}
-      ctx.stroke();ctx.globalAlpha=.85;ctx.lineWidth=1.1;ctx.beginPath();ctx.ellipse(0,headY,5.1,5.1,0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
+      // Draw exactly one circular outline for every hollow head.
+      const headRadius=(f.id==='tsc'||f.id==='tco')?8.2:(f.id==='tdl'?7.2:7.7);
+      ctx.arc(0,headY,headRadius,0,Math.PI*2);
+      ctx.stroke();
     }else if(f.model==='agent'){
       ctx.fillStyle='#f5f5f2';ctx.strokeStyle=f.color;ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(0,headY,7.2,0,Math.PI*2);ctx.fill();ctx.stroke();
     }else if(f.model==='pixel'){
