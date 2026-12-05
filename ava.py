@@ -2998,6 +2998,9 @@ class SharedState:
         self.killed_by_stickman = {}
         self.last_event_text = "Ready."
         self.quit_requested = False
+        self.painter_shapes = []
+        self.painter_origin = (0, 0)
+        self.painter_bounds = (0, 0, 0, 0)
 
 
 
@@ -3201,7 +3204,9 @@ def start_control_panel(shared_state):
     root = tk.Tk()
     root.title("AvA Stickman Panel")
     root.attributes("-topmost", True)
-    root.resizable(False, False)
+    root.geometry("1100x760")
+    root.minsize(820, 560)
+    root.resizable(True, True)
 
     notebook = ttk.Notebook(root)
     notebook.pack(fill="both", expand=True, padx=8, pady=8)
@@ -3314,6 +3319,107 @@ def start_control_panel(shared_state):
     bulk_frame.pack(padx=10, pady=(6, 10))
     tk.Button(bulk_frame, text="Summon All", width=12, command=summon_all).pack(side="left", padx=4)
     tk.Button(bulk_frame, text="Disable All", width=12, command=disable_all).pack(side="left", padx=4)
+
+    painter_tab = ttk.Frame(notebook)
+    notebook.add(painter_tab, text="Full-screen Painter")
+
+    painter_toolbar = ttk.Frame(painter_tab, padding=6)
+    painter_toolbar.pack(fill="x")
+    painter_tool = tk.StringVar(value="rectangle")
+    painter_color = {"value": "#e53935"}
+    painter_start = {"point": None, "preview": None}
+    painter_canvas = tk.Canvas(
+        painter_tab, bg="#202936", cursor="crosshair",
+        highlightthickness=2, highlightbackground="#718096"
+    )
+    painter_canvas.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+    ttk.Label(painter_toolbar, text="Tool").pack(side="left")
+    ttk.Combobox(
+        painter_toolbar, textvariable=painter_tool,
+        values=("rectangle", "circle"), state="readonly", width=11
+    ).pack(side="left", padx=5)
+
+    def choose_painter_color():
+        from tkinter import colorchooser
+        picked = colorchooser.askcolor(painter_color["value"], parent=root)[1]
+        if picked:
+            painter_color["value"] = picked
+            painter_color_btn.configure(text=picked, foreground=picked)
+
+    painter_color_btn = ttk.Button(
+        painter_toolbar, text=painter_color["value"], command=choose_painter_color
+    )
+    painter_color_btn.pack(side="left", padx=5)
+    painter_hint = ttk.Label(
+        painter_toolbar, text="Drag inside the canvas to create a solid falling shape."
+    )
+    painter_hint.pack(side="left", padx=8)
+
+    def painter_redraw():
+        painter_canvas.delete("all")
+        with shared_state.lock:
+            shapes = [dict(item) for item in shared_state.painter_shapes]
+            shared_state.painter_origin = (
+                painter_canvas.winfo_rootx(), painter_canvas.winfo_rooty()
+            )
+            shared_state.painter_bounds = (
+                painter_canvas.winfo_width(), painter_canvas.winfo_height()
+            )
+        for shape in shapes:
+            x, y, w, h = shape["x"], shape["y"], shape["w"], shape["h"]
+            if shape["kind"] == "circle":
+                painter_canvas.create_oval(
+                    x, y, x+w, y+h, fill=shape["color"],
+                    outline="#ffffff", width=2
+                )
+            else:
+                painter_canvas.create_rectangle(
+                    x, y, x+w, y+h, fill=shape["color"],
+                    outline="#ffffff", width=2
+                )
+        if painter_start["preview"]:
+            x1, y1, x2, y2 = painter_start["preview"]
+            painter_canvas.create_rectangle(
+                x1, y1, x2, y2, outline="#ffffff", dash=(4, 3), width=2
+            )
+        root.after(45, painter_redraw)
+
+    def painter_press(event):
+        painter_start["point"] = (event.x, event.y)
+        painter_start["preview"] = (event.x, event.y, event.x, event.y)
+
+    def painter_drag(event):
+        if painter_start["point"] is None:
+            return
+        x0, y0 = painter_start["point"]
+        painter_start["preview"] = (x0, y0, event.x, event.y)
+
+    def painter_release(event):
+        if painter_start["point"] is None:
+            return
+        x0, y0 = painter_start["point"]
+        x1, y1 = event.x, event.y
+        painter_start["point"] = None
+        painter_start["preview"] = None
+        x, y = min(x0, x1), min(y0, y1)
+        w, h = max(12, abs(x1-x0)), max(12, abs(y1-y0))
+        with shared_state.lock:
+            shared_state.painter_shapes.append({
+                "kind": painter_tool.get(), "x": float(x), "y": float(y),
+                "w": float(w), "h": float(h), "vy": 0.0,
+                "color": painter_color["value"], "hit_cooldown": 0.0,
+                "landed": False,
+            })
+
+    def clear_painter():
+        with shared_state.lock:
+            shared_state.painter_shapes.clear()
+
+    painter_canvas.bind("<ButtonPress-1>", painter_press)
+    painter_canvas.bind("<B1-Motion>", painter_drag)
+    painter_canvas.bind("<ButtonRelease-1>", painter_release)
+    ttk.Button(painter_toolbar, text="Clear all", command=clear_painter).pack(side="right")
+    painter_redraw()
 
     builder_tab = ttk.Frame(notebook)
     notebook.add(builder_tab, text="Character Builder")
@@ -3871,6 +3977,40 @@ def main():
                 or (cid in enemy_map and math.hypot(p.x - cur_x, p.y - cur_y) < 220)
             ]
 
+            # Gravity + persistent painter-shape collisions. Shapes are
+            # measured in the painter canvas coordinate system.
+            with shared.lock:
+                painter_shapes = shared.painter_shapes
+                painter_origin_x, painter_origin_y = shared.painter_origin
+                painter_w, painter_h = shared.painter_bounds
+                for shape in painter_shapes:
+                    shape["hit_cooldown"] = max(0.0, shape.get("hit_cooldown", 0.0) - dt)
+                    if not shape.get("landed", False):
+                        shape["vy"] = min(900.0, shape.get("vy", 0.0) + 1500.0 * dt)
+                        shape["y"] += shape["vy"] * dt
+                        if painter_h > 0 and shape["y"] + shape["h"] >= painter_h:
+                            shape["y"] = max(0.0, painter_h - shape["h"])
+                            shape["vy"] = 0.0
+                            shape["landed"] = True
+                for cid, pet in list(active_pets.items()):
+                    for shape in painter_shapes:
+                        sx = painter_origin_x + shape["x"]
+                        sy = painter_origin_y + shape["y"]
+                        sw, sh = shape["w"], shape["h"]
+                        # Character collision bounds approximate the visible stick.
+                        if (pet.x + 25 >= sx and pet.x - 25 <= sx + sw
+                                and pet.y >= sy and pet.y - 112 <= sy + sh):
+                            if shape["hit_cooldown"] <= 0.0:
+                                pet.hp = max(0.0, pet.hp - 8.0)
+                                pet.big_hit_timer = max(pet.big_hit_timer, 0.18)
+                                pet.big_hit_power = 0.7
+                                shape["hit_cooldown"] = 0.65
+                                if pet.hp <= 0:
+                                    pet.hp = 0.0
+                                    with shared.lock:
+                                        shared.desired_active[cid] = False
+                                        shared.killed_by_stickman[cid] = "painter"
+                                        shared.last_event_text = f"{cid} was hit by a painter object"
             for cid, pet in list(active_pets.items()):
                 if cid not in active_pets:
                     continue
