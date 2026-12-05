@@ -4014,10 +4014,10 @@ def main():
                                 shape["hit_cooldown"] = 0.65
                                 if pet.hp <= 0:
                                     pet.hp = 0.0
-                                    with shared.lock:
-                                        shared.desired_active[cid] = False
-                                        shared.killed_by_stickman[cid] = "painter"
-                                        shared.last_event_text = f"{cid} was hit by a painter object"
+                                    # The shared lock is already held by this collision pass.
+                                    shared.desired_active[cid] = False
+                                    shared.killed_by_stickman[cid] = "painter"
+                                    shared.last_event_text = f"{cid} was hit by a painter object"
             for cid, pet in list(active_pets.items()):
                 if cid not in active_pets:
                     continue
