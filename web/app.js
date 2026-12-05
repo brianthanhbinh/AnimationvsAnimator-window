@@ -165,8 +165,8 @@
         ctx.strokeStyle=fx.color;ctx.lineWidth=4*(1-p)+.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(fx.x1,fx.y1-10);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-38,fx.x2,fx.y2-8);ctx.stroke();
         ctx.strokeStyle='#fff';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1-10);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-38,fx.x2,fx.y2-8);ctx.stroke();
       }else if(fx.kind==='tdlPulse'){
-        ctx.lineCap='round';ctx.strokeStyle='#a90016';ctx.lineWidth=large?12:8;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-24,fx.x2,fx.y2);ctx.stroke();
-        ctx.strokeStyle='#ff303d';ctx.lineWidth=large?5:3;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-24,fx.x2,fx.y2);ctx.stroke();
+        ctx.lineCap='round';ctx.strokeStyle='#a90016';ctx.lineWidth=fx.large?12:8;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-24,fx.x2,fx.y2);ctx.stroke();
+        ctx.strokeStyle='#ff303d';ctx.lineWidth=fx.large?5:3;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-24,fx.x2,fx.y2);ctx.stroke();
         ctx.strokeStyle='#ffb1b6';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1);ctx.lineTo(fx.x2,fx.y2);ctx.stroke();
       }else if(fx.kind==='tdlVanish'){
         ctx.translate(fx.x,fx.y);ctx.rotate(p*Math.PI*1.5);ctx.strokeStyle='#b20b20';ctx.lineWidth=4*(1-p)+1;
