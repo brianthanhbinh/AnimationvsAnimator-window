@@ -89,7 +89,10 @@
   function enemyOf(f){
     if(!f||f.targetId==='none')return null;
     if(f.targetId){const chosen=fighters.find(x=>x.id===f.targetId&&x.active&&x!==f);return chosen||null}
-    return fighters.filter(x=>x.active&&x!==f&&x.team!==f.team).sort((a,b)=>Math.hypot(a.x-f.x,a.y-f.y)-Math.hypot(b.x-f.x,b.y-f.y))[0];
+    const enemies=fighters.filter(x=>x.active&&x!==f&&x.team!==f.team);
+    // TDL's original fixation is The Chosen One; otherwise he picks the nearest active rival.
+    if(f.id==='tdl'){const chosen=enemies.find(x=>x.id==='tco');if(chosen)return chosen}
+    return enemies.sort((a,b)=>Math.hypot(a.x-f.x,a.y-f.y)-Math.hypot(b.x-f.x,b.y-f.y))[0];
   }
   function hitFighter(t,n,src){
     if(!t||!t.active)return;
@@ -99,17 +102,45 @@
   }
   function fighterAttack(f,t){
     if(!f||!f.active||!t||!t.active||f.cooldown>0)return;
-    f.cooldown=.6;f.facing=t.x>=f.x?1:-1;f.effect=.3;
-    slashFX(f,t);hitFighter(t,9+Math.random()*4,f);
+    f.facing=t.x>=f.x?1:-1;f.effect=.3;
+    if(f.id==='tdl'){
+      // Post-resurrection TDL uses controlled dark-energy pulses, not the generic melee swipe.
+      f.cooldown=.82;tdlPulseFX(f,t);hitFighter(t,11+Math.random()*3,f);
+      return;
+    }
+    f.cooldown=.6;slashFX(f,t);hitFighter(t,9+Math.random()*4,f);
   }
   function fighterSkill(f){
     if(!f||!f.active||!f.special||f.skillCooldown>0){showToast('Special is not ready');return}
-    let t=enemyOf(f);f.skillCooldown=5;f.effect=1.1;burstFX(f.x,f.y-26,f.color,1.7);
+    let t=enemyOf(f);
+    if(f.id==='tdl'){
+      // His fused virus form liquefies, relocates, then releases a contained dark-energy pulse.
+      f.skillCooldown=7.2;f.effect=1.25;
+      if(t){
+        const side=t.x>=f.x?-1:1;
+        tdlVanishFX(f.x,f.y-24);
+        f.x=clamp(t.x+side*72,45,WORLD.w-45);
+        f.y=clamp(t.y+rand(-24,24),430,850);
+        f.facing=t.x>=f.x?1:-1;
+        tdlPulseFX(f,t,true);
+        hitFighter(t,19,f);
+      }else{tdlVanishFX(f.x,f.y-24)}
+      showToast('The Dark Lord: VIRAL RELOCATION');
+      renderFighterProfile();return;
+    }
+    f.skillCooldown=5;f.effect=1.1;burstFX(f.x,f.y-26,f.color,1.7);
     if(t){burstFX(t.x,t.y-24,'#f5d36b',1.7);hitFighter(t,f.id==='tsc'?23:16,f)}
     if(f.id==='blue')f.hp=Math.min(f.maxHp,f.hp+20);
     if(f.id==='green')fighters.filter(x=>x.active&&x.team===f.team).forEach(x=>x.hp=Math.min(x.maxHp,x.hp+12));
     if(f.id==='purple'){f.vx+=f.facing*12;f.vy=-9}
     showToast(f.name+' used a special ability');renderFighterProfile();
+  }
+  function tdlPulseFX(a,b,large=false){
+    combatFX.push({kind:'tdlPulse',x1:a.x,y1:a.y-24,x2:b.x,y2:b.y-24,age:0,duration:large?.48:.3,large});
+    burstFX(b.x,b.y-24,'#e51b28',large?1.25:.8);
+  }
+  function tdlVanishFX(x,y){
+    combatFX.push({kind:'tdlVanish',x,y,age:0,duration:.42});
   }
   function burstFX(x,y,color,scale=1){
     combatFX.push({kind:'burst',x,y,color,age:0,duration:.48,scale});
@@ -135,6 +166,14 @@
       }else if(fx.kind==='slash'){
         ctx.strokeStyle=fx.color;ctx.lineWidth=4*(1-p)+.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(fx.x1,fx.y1-10);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-38,fx.x2,fx.y2-8);ctx.stroke();
         ctx.strokeStyle='#fff';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1-10);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-38,fx.x2,fx.y2-8);ctx.stroke();
+      }else if(fx.kind==='tdlPulse'){
+        ctx.lineCap='round';ctx.strokeStyle='#a90016';ctx.lineWidth=large?12:8;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-24,fx.x2,fx.y2);ctx.stroke();
+        ctx.strokeStyle='#ff303d';ctx.lineWidth=large?5:3;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1);ctx.quadraticCurveTo((fx.x1+fx.x2)/2,Math.min(fx.y1,fx.y2)-24,fx.x2,fx.y2);ctx.stroke();
+        ctx.strokeStyle='#ffb1b6';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(fx.x1,fx.y1);ctx.lineTo(fx.x2,fx.y2);ctx.stroke();
+      }else if(fx.kind==='tdlVanish'){
+        ctx.translate(fx.x,fx.y);ctx.rotate(p*Math.PI*1.5);ctx.strokeStyle='#b20b20';ctx.lineWidth=4*(1-p)+1;
+        for(let j=0;j<3;j++){ctx.beginPath();ctx.ellipse(0,0,7+j*5,18+j*4,p*.8+j,0,Math.PI*2);ctx.stroke()}
+        ctx.fillStyle='#15151a';ctx.globalAlpha=fade*.65;ctx.beginPath();ctx.arc(0,0,12*(1-p),0,Math.PI*2);ctx.fill();
       }
       ctx.restore();
     }
@@ -184,7 +223,13 @@
     }else{
       ctx.fillStyle=f.color;ctx.strokeStyle=f.color;ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(0,headY,headR,0,Math.PI*2);ctx.fill();ctx.stroke();
     }
-    if(f.id==='tdl'){ctx.fillStyle='#151515';ctx.beginPath();ctx.arc(-9,-15,2.4,0,Math.PI*2);ctx.arc(9,-15,2.4,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#151515';ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(-8,-17);ctx.lineTo(-10,-13);ctx.moveTo(8,-17);ctx.lineTo(10,-13);ctx.stroke()}
+    if(f.id==='tdl'){
+      ctx.fillStyle='#151515';ctx.beginPath();ctx.arc(-9,-15,2.4,0,Math.PI*2);ctx.arc(9,-15,2.4,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#151515';ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(-8,-17);ctx.lineTo(-10,-13);ctx.moveTo(8,-17);ctx.lineTo(10,-13);ctx.stroke();
+      // His fused wristbands leave his hands permanently dark in the later-era design.
+      ctx.fillStyle='#111116';ctx.beginPath();ctx.arc(-9,-15,3.2,0,Math.PI*2);ctx.arc(9,-15,3.2,0,Math.PI*2);ctx.fill();
+      if(f.effect>0){ctx.globalAlpha=.55;ctx.strokeStyle='#d20c25';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-24,15+Math.sin(f.phase*8)*3,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
+    }
     if(f.model==='agent'){
       ctx.fillStyle='#20242a';ctx.fillRect(-7,headY-2,6,3);ctx.fillRect(1,headY-2,6,3);ctx.strokeStyle='#20242a';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-1,headY-1);ctx.lineTo(1,headY-1);ctx.stroke();
       // Tiny floating editor-tool glyph, a visual nod to Agent's toolbar.
@@ -213,7 +258,7 @@
     ctx.fillStyle='#47545b';ctx.fillRect(-12,8,24,3);ctx.fillStyle=f.hp/f.maxHp>.5?'#8fcf74':'#e48c76';ctx.fillRect(-12,8,24*Math.max(0,f.hp/f.maxHp),3);
     ctx.restore();
   }
-  function updateFighters(dt){for(let f of fighters){if(!f.active)continue;f.phase+=dt*5;f.cooldown=Math.max(0,f.cooldown-dt);f.skillCooldown=Math.max(0,f.skillCooldown-dt);f.effect=Math.max(0,f.effect-dt);f.stun=Math.max(0,f.stun-dt);if(Math.abs(f.vy)>.01){f.y+=f.vy*dt;f.vy+=34*dt;if(f.y>610){f.y=610;f.vy=0}}if(!autoBattle||f.stun>0){f.x=clamp(f.x+f.vx*dt*22,45,WORLD.w-45);f.vx*=.88;continue}let t=enemyOf(f);if(!t)continue;let dx=t.x-f.x,dy=t.y-f.y,dist=Math.hypot(dx,dy)||1;f.facing=dx>=0?1:-1;if(f.lastEnemyHp!==null)nnLearn(f.brain,((f.lastEnemyHp-t.hp)-(f.lastSelfHp-f.hp)*1.2)/Math.max(1,f.maxHp));f.lastEnemyHp=t.hp;f.lastSelfHp=f.hp;let out=nnForward(f.brain,[clamp(dx/260,-1,1),clamp(dy/160,-1,1),f.hp/f.maxHp*2-1,t.hp/t.maxHp*2-1,clamp(f.cooldown/1.5,0,1),0]);if(dist>44){let speed=31+Math.max(0,out[1])*27;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*2.4);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-12,12)}else if(f.cooldown<=0&&out[0]>-.45)fighterAttack(f,t);if(f.special&&f.skillCooldown<=0&&dist<165&&out[2]>-.25)fighterSkill(f);f.x=clamp(f.x,45,WORLD.w-45);f.y=clamp(f.y,430,850)}updateCombatFX(dt)}
+  function updateFighters(dt){for(let f of fighters){if(!f.active)continue;f.phase+=dt*5;f.cooldown=Math.max(0,f.cooldown-dt);f.skillCooldown=Math.max(0,f.skillCooldown-dt);f.effect=Math.max(0,f.effect-dt);f.stun=Math.max(0,f.stun-dt);if(Math.abs(f.vy)>.01){f.y+=f.vy*dt;f.vy+=34*dt;if(f.y>610){f.y=610;f.vy=0}}if(!autoBattle||f.stun>0){f.x=clamp(f.x+f.vx*dt*22,45,WORLD.w-45);f.vx*=.88;continue}let t=enemyOf(f);if(!t)continue;let dx=t.x-f.x,dy=t.y-f.y,dist=Math.hypot(dx,dy)||1;f.facing=dx>=0?1:-1;if(f.lastEnemyHp!==null)nnLearn(f.brain,((f.lastEnemyHp-t.hp)-(f.lastSelfHp-f.hp)*1.2)/Math.max(1,f.maxHp));f.lastEnemyHp=t.hp;f.lastSelfHp=f.hp;let out=nnForward(f.brain,[clamp(dx/260,-1,1),clamp(dy/160,-1,1),f.hp/f.maxHp*2-1,t.hp/t.maxHp*2-1,clamp(f.cooldown/1.5,0,1),0]);if(f.id==='tdl'){const desired=105;if(dist>desired+24){let speed=47+Math.max(0,out[1])*24;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*3);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-15,15)}else if(dist<desired-24){f.vx-=dx/dist*24*dt;f.x+=f.vx*dt;f.y-=dy/dist*14*dt}else{f.x+=Math.cos(f.phase*1.7)*17*dt;f.y+=Math.sin(f.phase*1.7)*12*dt}if(f.cooldown<=0&&dist<205&&out[0]>-.65)fighterAttack(f,t);if(f.skillCooldown<=0&&dist<245&&out[2]>-.55)fighterSkill(f)}else{if(dist>44){let speed=31+Math.max(0,out[1])*27;f.vx+=(dx/dist*speed-f.vx)*Math.min(1,dt*2.4);f.x+=f.vx*dt;f.y+=clamp(dy/dist*speed*dt,-12,12)}else if(f.cooldown<=0&&out[0]>-.45)fighterAttack(f,t);if(f.special&&f.skillCooldown<=0&&dist<165&&out[2]>-.25)fighterSkill(f)}f.x=clamp(f.x,45,WORLD.w-45);f.y=clamp(f.y,430,850)}updateCombatFX(dt)}
 
   function seed(){for(let i=0;i<320;i++)spawnOne();feed('⌂','The city is thriving','Victim and Mitsi’s company has grown into a major part of city life.');feed('⚙','Repairs and deliveries','Workers are moving between workshops, offices and homes.');}
   function feed(icon,title,detail){feedEvents.unshift({icon,title,detail,time:Math.floor(gameTime/60)+':'+String(Math.floor(gameTime%60)).padStart(2,'0')});feedEvents=feedEvents.slice(0,5);renderFeed()}
