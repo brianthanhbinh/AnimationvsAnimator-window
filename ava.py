@@ -2896,6 +2896,197 @@ class SharedState:
         self.quit_requested = False
 
 
+
+def open_ava_character_builder(parent):
+    """Built-in drawing, character-pack export, and Python hook editor."""
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+    except ImportError:
+        from tkinter import messagebox
+        messagebox.showerror("Pillow required", "Install the drawing dependency with:\npy -m pip install Pillow", parent=parent)
+        return
+
+    from tkinter import colorchooser, filedialog, messagebox
+    import json
+    import re
+    from pathlib import Path
+
+    size = 256
+    parts = ("head", "torso", "left_arm", "right_arm", "left_leg", "right_leg", "extra")
+    default_script = '''"""AVA custom behavior hooks.
+
+A compatible Python runtime can call on_update(character, world, dt)
+and on_ability(character, world, target).
+"""
+def on_update(character, world, dt):
+    character["energy"] = min(character.get("max_energy", 100),
+                              character.get("energy", 100) + 0.5 * dt)
+
+def on_ability(character, world, target):
+    return {"type": "none"}
+'''
+    win = tk.Toplevel(parent)
+    win.title("AVA Character Builder")
+    win.geometry("1050x710")
+    win.minsize(900, 600)
+    layers = {p: Image.new("RGBA", (size, size), (0, 0, 0, 0)) for p in parts}
+    undo = {p: [] for p in parts}
+    current = tk.StringVar(value="head")
+    color = {"value": "#222222"}
+    brush = tk.IntVar(value=8)
+    erase = tk.BooleanVar(value=False)
+    char_name = tk.StringVar(value="My AVA")
+    char_id = tk.StringVar(value="my_ava")
+    hp = tk.IntVar(value=100)
+    speed = tk.DoubleVar(value=3.0)
+    script = {"value": default_script}
+    last = {"point": None}
+    refs = {"canvas": None, "canvas_img": None, "preview": None, "preview_img": None}
+
+    shell = ttk.Frame(win, padding=10); shell.pack(fill="both", expand=True)
+    left = ttk.Frame(shell); left.pack(side="left", fill="both", expand=True)
+    right = ttk.Frame(shell, width=330); right.pack(side="right", fill="y", padx=(12, 0)); right.pack_propagate(False)
+    ttk.Label(left, text="Draw character parts", font=("Segoe UI", 15, "bold")).pack(anchor="w")
+    bar = ttk.Frame(left); bar.pack(fill="x", pady=8)
+    ttk.Label(bar, text="Layer").pack(side="left")
+    selector = ttk.Combobox(bar, textvariable=current, values=parts, state="readonly", width=12)
+    selector.pack(side="left", padx=4)
+
+    def refresh_canvas():
+        bg = Image.new("RGBA", (size, size), "#eeeeee")
+        bg.alpha_composite(layers[current.get()])
+        refs["canvas_img"] = ImageTk.PhotoImage(bg)
+        canvas.delete("all"); canvas.create_image(0, 0, anchor="nw", image=refs["canvas_img"])
+
+    def refresh_preview():
+        out = Image.new("RGBA", (260, 260), "#eeeeee")
+        layout = {"head": (91,10,78,78), "torso": (88,86,84,105),
+                  "left_arm": (45,92,48,92), "right_arm": (167,92,48,92),
+                  "left_leg": (91,174,34,72), "right_leg": (135,174,34,72),
+                  "extra": (0,0,260,260)}
+        for p in parts:
+            if layers[p].getbbox():
+                x,y,w,h = layout[p]
+                out.alpha_composite(layers[p].resize((w,h), Image.Resampling.LANCZOS), (x,y))
+        refs["preview_img"] = ImageTk.PhotoImage(out)
+        refs["preview"].configure(image=refs["preview_img"])
+
+    def choose_color():
+        picked = colorchooser.askcolor(color["value"], parent=win)[1]
+        if picked: color["value"] = picked
+
+    def coords(event):
+        return max(0,min(size-1,event.x)), max(0,min(size-1,event.y))
+
+    def paint(event):
+        p = current.get(); xy = coords(event); draw = ImageDraw.Draw(layers[p])
+        width = max(1,int(brush.get())); x,y = xy; radius = width/2
+        fill = (0,0,0,0) if erase.get() else (*bytes.fromhex(color["value"][1:]),255)
+        if last["point"] is None:
+            draw.ellipse((x-radius,y-radius,x+radius,y+radius), fill=fill)
+        else:
+            draw.line((*last["point"],x,y), fill=fill, width=width)
+            draw.ellipse((x-radius,y-radius,x+radius,y+radius), fill=fill)
+        last["point"] = xy; refresh_canvas(); refresh_preview()
+
+    def start_stroke(event):
+        p = current.get(); undo[p].append(layers[p].copy())
+        if len(undo[p]) > 30: undo[p].pop(0)
+        last["point"] = coords(event); paint(event)
+
+    def undo_part():
+        p=current.get()
+        if undo[p]: layers[p]=undo[p].pop(); refresh_canvas(); refresh_preview()
+
+    def clear_part():
+        p=current.get(); undo[p].append(layers[p].copy())
+        layers[p]=Image.new("RGBA",(size,size),(0,0,0,0)); refresh_canvas(); refresh_preview()
+
+    ttk.Button(bar,text="Color",command=choose_color).pack(side="left",padx=3)
+    ttk.Checkbutton(bar,text="Eraser",variable=erase).pack(side="left",padx=3)
+    ttk.Label(bar,text="Brush").pack(side="left",padx=(8,2))
+    ttk.Scale(bar,from_=1,to=32,variable=brush,orient="horizontal",length=90).pack(side="left")
+    ttk.Button(bar,text="Undo",command=undo_part).pack(side="left",padx=3)
+    ttk.Button(bar,text="Clear",command=clear_part).pack(side="left")
+    canvas=tk.Canvas(left,width=size,height=size,bg="#eeeeee",highlightthickness=1)
+    canvas.pack(anchor="nw"); refs["canvas"]=canvas
+    canvas.bind("<ButtonPress-1>",start_stroke); canvas.bind("<B1-Motion>",paint)
+    canvas.bind("<ButtonRelease-1>",lambda _e:last.update(point=None))
+    selector.bind("<<ComboboxSelected>>",lambda _e:refresh_canvas())
+    ttk.Label(left,text="Each part exports as a transparent PNG layer.").pack(anchor="w",pady=8)
+
+    ttk.Label(right,text="Character settings",font=("Segoe UI",15,"bold")).pack(anchor="w")
+    for label,var in (("Name",char_name),("ID",char_id),("HP",hp),("Move speed",speed)):
+        row=ttk.Frame(right); row.pack(fill="x",pady=3)
+        ttk.Label(row,text=label,width=13).pack(side="left")
+        ttk.Entry(row,textvariable=var).pack(side="left",fill="x",expand=True)
+    ttk.Separator(right).pack(fill="x",pady=10)
+    ttk.Label(right,text="Assembled preview",font=("Segoe UI",11,"bold")).pack(anchor="w")
+    preview=ttk.Label(right); preview.pack(anchor="w",pady=5); refs["preview"]=preview
+    ttk.Button(right,text="Refresh preview",command=refresh_preview).pack(anchor="w")
+    ttk.Separator(right).pack(fill="x",pady=10)
+
+    def edit_script():
+        editor_win=tk.Toplevel(win); editor_win.title("Python behavior.py"); editor_win.geometry("720x520")
+        editor=tk.Text(editor_win,font=("Consolas",10),wrap="none",undo=True)
+        editor.pack(fill="both",expand=True); editor.insert("1.0",script["value"])
+        def save():
+            script["value"]=editor.get("1.0","end-1c"); editor_win.destroy()
+        ttk.Button(editor_win,text="Save script",command=save).pack(anchor="e",padx=8,pady=8)
+
+    def export_pack():
+        parent_dir=filedialog.askdirectory(parent=win,title="Choose parent folder")
+        if not parent_dir: return
+        cid=re.sub(r"[^a-zA-Z0-9_-]+","_",char_id.get()).strip("_-").lower() or "my_ava"
+        folder=Path(parent_dir)/cid
+        try:
+            (folder/"sprites"/"parts").mkdir(parents=True,exist_ok=True)
+            (folder/"scripts").mkdir(exist_ok=True)
+            part_data={}
+            for p,img in layers.items():
+                rel=f"sprites/parts/{p}.png"; img.save(folder/rel); part_data[p]={"file":rel}
+            data={"format":"ava-python-character-v1","name":char_name.get(),"id":cid,
+                  "stats":{"hp":int(hp.get()),"move_speed":float(speed.get())},
+                  "parts":part_data,"behavior_script":"scripts/behavior.py"}
+            (folder/"character.json").write_text(json.dumps(data,indent=2)+"\n",encoding="utf-8")
+            (folder/"scripts"/"behavior.py").write_text(script["value"].rstrip()+"\n",encoding="utf-8")
+            (folder/"README.txt").write_text(
+                "AVA Python character pack\n\ncharacter.json: metadata and sprite paths\n"
+                "sprites/parts/: transparent PNG layers\nscripts/behavior.py: Python hooks\n\n"
+                "Expected hooks: on_update(character, world, dt), on_ability(character, world, target).\n"
+                "A compatible AVA runtime must load the pack and call these hooks. Only run trusted scripts.\n",
+                encoding="utf-8")
+            messagebox.showinfo("Export complete",f"Created:\n{folder}",parent=win)
+        except Exception as exc:
+            messagebox.showerror("Export failed",str(exc),parent=win)
+
+    def import_pack():
+        selected=filedialog.askdirectory(parent=win,title="Select character folder")
+        if not selected: return
+        folder=Path(selected)
+        try:
+            data=json.loads((folder/"character.json").read_text(encoding="utf-8"))
+            char_name.set(data.get("name","My AVA")); char_id.set(data.get("id","my_ava"))
+            stats=data.get("stats",{}); hp.set(stats.get("hp",100)); speed.set(stats.get("move_speed",3.0))
+            for p,info in data.get("parts",{}).items():
+                if p in layers:
+                    asset=folder/info["file"]
+                    if asset.is_file(): layers[p]=Image.open(asset).convert("RGBA").resize((size,size))
+            script_path=folder/data.get("behavior_script","scripts/behavior.py")
+            if script_path.is_file(): script["value"]=script_path.read_text(encoding="utf-8")
+            refresh_canvas(); refresh_preview()
+        except Exception as exc:
+            messagebox.showerror("Import failed",str(exc),parent=win)
+
+    ttk.Label(right,text="Python behavior hooks",font=("Segoe UI",11,"bold")).pack(anchor="w")
+    ttk.Button(right,text="Edit Python script",command=edit_script).pack(anchor="w",pady=4)
+    ttk.Button(right,text="Export character folder",command=export_pack).pack(fill="x",pady=(12,4))
+    ttk.Button(right,text="Import character folder",command=import_pack).pack(fill="x")
+    ttk.Label(right,text="Scripts are exported, not executed here. Only run code you trust.",
+              foreground="#a33",wraplength=310).pack(anchor="w",pady=10)
+    refresh_canvas(); refresh_preview()
+
+
 def start_control_panel(shared_state):
     root = tk.Tk()
     root.title("AvA Stickman Panel")
@@ -3013,6 +3204,8 @@ def start_control_panel(shared_state):
     bulk_frame.pack(padx=10, pady=(6, 10))
     tk.Button(bulk_frame, text="Summon All", width=12, command=summon_all).pack(side="left", padx=4)
     tk.Button(bulk_frame, text="Disable All", width=12, command=disable_all).pack(side="left", padx=4)
+
+    tk.Button(char_tab, text="Open AVA Character Builder", command=lambda: open_ava_character_builder(root)).pack(padx=10, pady=(0, 10), anchor="w")
 
     rel_tab = ttk.Frame(notebook)
     notebook.add(rel_tab, text="Attitude & Lore")
