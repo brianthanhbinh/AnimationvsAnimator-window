@@ -451,8 +451,10 @@ class StickmanPet:
         hollow_head=False,
         has_special=False,
         max_hp=DEFAULT_MAX_HP,
+        custom_data=None,
     ):
         self.char_id = char_id
+        self.custom_data = custom_data
         self.hwnd = hwnd
         self.hdc_screen = hdc_screen
         self.x = float(x)
@@ -468,6 +470,7 @@ class StickmanPet:
         self.has_special = has_special
         self.max_hp = float(max_hp)
         self.hp = float(max_hp)
+        self.custom_move_speed = float((custom_data or {}).get("move_speed", 3.0))
         self.is_tsc = char_id == "orange_hollow"
         self.is_tco = char_id == "hollow_black"
         self.is_victim_or_h4k3r = char_id == "hollow_gray"
@@ -2663,6 +2666,8 @@ class StickmanPet:
                             self._launch_flight_or_jump(vx_scale=1.1 if self.is_purple else 0.9, vy_jump=-11.5)
 
                 speed = (4.3 if self.state == "walk_away" else 3.4) * speed_mult
+                if self.custom_data:
+                    speed *= max(0.25, min(3.0, self.custom_move_speed / 3.0))
                 if self.state in ("walk", "walk_away"):
                     step_vx = self.facing * speed
                     if self._hits_window_side(self.x + step_vx, self.y, collision_windows):
@@ -2697,6 +2702,21 @@ class StickmanPet:
 
     def render(self):
         ctypes.memset(self.bits.value, 0, WIN_W * WIN_H * 4)
+
+        if self.custom_data:
+            sprite = self.custom_data["sprite_right" if self.facing >= 0 else "sprite_left"]
+            ctypes.memmove(self.bits.value, sprite, len(sprite))
+            self.draw_big_hit_effect(WIN_H - 14)
+            win_pos = POINT(int(self.x - WIN_W // 2), int(self.y - WIN_H + 10))
+            win_size = SIZE(WIN_W, WIN_H)
+            src_pos = POINT(0, 0)
+            blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
+            user32.UpdateLayeredWindow(
+                self.hwnd, self.hdc_screen, ctypes.byref(win_pos),
+                ctypes.byref(win_size), self.hdc_mem, ctypes.byref(src_pos),
+                0, ctypes.byref(blend), ULW_ALPHA,
+            )
+            return
 
         f = self.facing
         foot_y = WIN_H - 14
@@ -3010,10 +3030,11 @@ class SharedState:
         self.painter_shapes = []
         self.painter_origin = (0, 0)
         self.painter_bounds = (0, 0)
+        self.custom_characters = {}
 
 
 
-def open_ava_character_builder(parent, embedded=False):
+def open_ava_character_builder(parent, embedded=False, shared_state=None):
     """Build a character editor inside a notebook tab or a standalone window."""
     try:
         from PIL import Image, ImageDraw, ImageTk
@@ -3140,15 +3161,58 @@ def on_ability(character, world, target):
     ttk.Scale(global_tool_row, from_=1, to=32, variable=brush, orient="horizontal", length=130).pack(side="left")
     ttk.Button(global_tool_row, text="UNDO", command=undo_part).pack(side="left", padx=4, ipadx=6, ipady=5)
     ttk.Button(global_tool_row, text="CLEAR LAYER", command=clear_part).pack(side="left", padx=4, ipadx=6, ipady=5)
-    ttk.Button(
-        global_tool_row,
-        text="USE CHARACTER",
-        command=lambda: messagebox.showinfo(
-            "Use character",
-            "The character pack format is supported, but custom characters are not yet connected to the live stickman renderer. Export the character folder to save it; live use needs that runtime feature.",
-            parent=win,
-        ),
-    ).pack(side="right", padx=4, ipadx=10, ipady=5)
+    def make_runtime_character():
+        if shared_state is None:
+            messagebox.showerror("Runtime unavailable", "The live AVA runtime is not connected to this builder.", parent=win)
+            return None
+        try:
+            from PIL import Image, ImageOps
+            assembled = Image.new("RGBA", (260, 260), (0, 0, 0, 0))
+            layout = {"head": (91,10,78,78), "torso": (88,86,84,105),
+                      "left_arm": (45,92,48,92), "right_arm": (167,92,48,92),
+                      "left_leg": (91,174,34,72), "right_leg": (135,174,34,72),
+                      "extra": (0,0,260,260)}
+            for part_name in parts:
+                part = layers[part_name]
+                if part.getbbox():
+                    x, y, w, h = layout[part_name]
+                    assembled.alpha_composite(part.resize((w, h), Image.Resampling.LANCZOS), (x, y))
+            if assembled.getbbox() is None:
+                messagebox.showwarning("Empty character", "Draw at least one visible part before using this character.", parent=win)
+                return None
+            def to_bgra(image):
+                rgba = image.resize((WIN_W, WIN_H), Image.Resampling.LANCZOS).tobytes()
+                out = bytearray(len(rgba))
+                for i in range(0, len(rgba), 4):
+                    rr, gg, bb, aa = rgba[i:i+4]
+                    out[i:i+4] = bytes(((bb * aa) // 255, (gg * aa) // 255, (rr * aa) // 255, aa))
+                return bytes(out)
+            cid = "custom_" + (re.sub(r"[^a-zA-Z0-9_-]+", "_", char_id.get()).strip("_-").lower() or "my_ava")
+            hp_value = max(1, min(100000, int(hp.get())))
+            speed_value = max(0.25, min(30.0, float(speed.get())))
+            runtime_data = {
+                "name": char_name.get().strip() or "Custom AVA", "id": cid,
+                "hp": hp_value, "move_speed": speed_value,
+                "sprite_right": to_bgra(assembled),
+                "sprite_left": to_bgra(ImageOps.mirror(assembled)),
+            }
+            with shared_state.lock:
+                shared_state.custom_characters[cid] = runtime_data
+                shared_state.desired_active[cid] = True
+                shared_state.char_attitudes[cid] = "neutral"
+                shared_state.char_hp[cid] = hp_value
+                shared_state.killed_by_stickman.pop(cid, None)
+                shared_state.last_event_text = runtime_data["name"] + " summoned from Character Builder."
+            refresh_preview()
+            runtime_status.configure(text=runtime_data["name"] + " is active in the live runtime.")
+            return cid
+        except Exception as exc:
+            messagebox.showerror("Could not use character", str(exc), parent=win)
+            return None
+
+    ttk.Button(global_tool_row, text="USE CHARACTER", command=make_runtime_character).pack(
+        side="right", padx=4, ipadx=10, ipady=5
+    )
     canvas=tk.Canvas(left,width=size,height=size,bg="#303846",highlightthickness=2,highlightbackground="#718096")
     canvas.pack(anchor="nw"); refs["canvas"]=canvas
     canvas.bind("<ButtonPress-1>",start_stroke); canvas.bind("<B1-Motion>",paint)
@@ -3165,15 +3229,17 @@ def on_ability(character, world, target):
     ttk.Label(right,text="Assembled preview",font=("Segoe UI",11,"bold")).pack(anchor="w")
     preview=ttk.Label(right); preview.pack(anchor="w",pady=5); refs["preview"]=preview
     ttk.Button(right,text="Refresh preview",command=refresh_preview).pack(anchor="w")
-    ttk.Button(
-        right,
-        text="Use",
-        command=lambda: messagebox.showinfo(
-            "Use custom character",
-            "This design is ready to export, but the current AVA runtime does not yet load custom Builder characters as live stickmen. Use Export character folder to save it; the Use-to-summon feature still needs runtime integration.",
-            parent=win,
-        ),
-    ).pack(fill="x", pady=(6, 4))
+    ttk.Button(right, text="Use / Summon", command=make_runtime_character).pack(fill="x", pady=(6, 4))
+    def disable_runtime_character():
+        cid = "custom_" + (re.sub(r"[^a-zA-Z0-9_-]+", "_", char_id.get()).strip("_-").lower() or "my_ava")
+        if shared_state is not None:
+            with shared_state.lock:
+                shared_state.desired_active[cid] = False
+                shared_state.last_event_text = char_name.get().strip() + " disabled."
+            runtime_status.configure(text="Custom stick disabled.")
+    ttk.Button(right, text="Disable custom stick", command=disable_runtime_character).pack(fill="x", pady=(0, 4))
+    runtime_status = ttk.Label(right, text="Use / Summon loads this design into the live desktop runtime.", wraplength=310)
+    runtime_status.pack(fill="x", pady=(0, 6))
     ttk.Separator(right).pack(fill="x",pady=10)
 
     def edit_script():
@@ -3588,7 +3654,7 @@ def start_control_panel(shared_state):
 
     builder_tab = ttk.Frame(notebook)
     notebook.add(builder_tab, text="Character Builder")
-    open_ava_character_builder(builder_tab, embedded=True)
+    open_ava_character_builder(builder_tab, embedded=True, shared_state=shared_state)
 
     rel_tab = ttk.Frame(notebook)
     notebook.add(rel_tab, text="Attitude & Lore")
@@ -4056,7 +4122,15 @@ def main():
 
             for cid, want_on in desired.items():
                 if want_on and cid not in active_pets:
-                    _lbl, rgb, hollow, has_spec = CHARACTER_ROSTER[cid]
+                    with shared.lock:
+                        custom_data = shared.custom_characters.get(cid)
+                    if custom_data is not None:
+                        _lbl = custom_data.get("name", cid)
+                        rgb, hollow, has_spec = (230, 230, 230), False, False
+                        custom_hp = custom_data.get("hp", DEFAULT_MAX_HP)
+                    else:
+                        _lbl, rgb, hollow, has_spec = CHARACTER_ROSTER[cid]
+                        custom_hp = DEFAULT_MAX_HP
                     start_x = random.uniform(screen_w * 0.2, screen_w * 0.8)
                     hwnd = create_pet_window(ex_style, class_name, hinst, start_x, floor_y)
                     pet = StickmanPet(
@@ -4068,7 +4142,8 @@ def main():
                         rgb,
                         hollow_head=hollow,
                         has_special=has_spec,
-                        max_hp=DEFAULT_MAX_HP,
+                        max_hp=custom_hp,
+                        custom_data=custom_data,
                     )
                     if cid == "hollow_gray" and h4k3r_enabled:
                         pet.set_h4k3r_form(True)
