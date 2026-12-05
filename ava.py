@@ -3068,13 +3068,13 @@ def on_ability(character, world, target):
     selector.pack(side="left", padx=4)
 
     def refresh_canvas():
-        bg = Image.new("RGBA", (size, size), "#eeeeee")
+        bg = Image.new("RGBA", (size, size), "#303846")
         bg.alpha_composite(layers[current.get()])
         refs["canvas_img"] = ImageTk.PhotoImage(bg)
         canvas.delete("all"); canvas.create_image(0, 0, anchor="nw", image=refs["canvas_img"])
 
     def refresh_preview():
-        out = Image.new("RGBA", (260, 260), "#eeeeee")
+        out = Image.new("RGBA", (260, 260), "#303846")
         layout = {"head": (91,10,78,78), "torso": (88,86,84,105),
                   "left_arm": (45,92,48,92), "right_arm": (167,92,48,92),
                   "left_leg": (91,174,34,72), "right_leg": (135,174,34,72),
@@ -3123,7 +3123,7 @@ def on_ability(character, world, target):
     ttk.Scale(bar,from_=1,to=32,variable=brush,orient="horizontal",length=90).pack(side="left")
     ttk.Button(bar,text="Undo",command=undo_part).pack(side="left",padx=3)
     ttk.Button(bar,text="Clear",command=clear_part).pack(side="left")
-    canvas=tk.Canvas(left,width=size,height=size,bg="#eeeeee",highlightthickness=1)
+    canvas=tk.Canvas(left,width=size,height=size,bg="#303846",highlightthickness=2,highlightbackground="#718096")
     canvas.pack(anchor="nw"); refs["canvas"]=canvas
     canvas.bind("<ButtonPress-1>",start_stroke); canvas.bind("<B1-Motion>",paint)
     canvas.bind("<ButtonRelease-1>",lambda _e:last.update(point=None))
@@ -3388,17 +3388,24 @@ def start_control_panel(shared_state):
         painter_start["point"] = (event.x, event.y)
         painter_start["preview"] = (event.x, event.y, event.x, event.y)
 
+    def painter_clamp(event):
+        return (
+            max(0, min(max(1, painter_canvas.winfo_width() - 1), event.x)),
+            max(0, min(max(1, painter_canvas.winfo_height() - 1), event.y)),
+        )
+
     def painter_drag(event):
         if painter_start["point"] is None:
             return
         x0, y0 = painter_start["point"]
-        painter_start["preview"] = (x0, y0, event.x, event.y)
+        x1, y1 = painter_clamp(event)
+        painter_start["preview"] = (x0, y0, x1, y1)
 
     def painter_release(event):
         if painter_start["point"] is None:
             return
         x0, y0 = painter_start["point"]
-        x1, y1 = event.x, event.y
+        x1, y1 = painter_clamp(event)
         painter_start["point"] = None
         painter_start["preview"] = None
         x, y = min(x0, x1), min(y0, y1)
