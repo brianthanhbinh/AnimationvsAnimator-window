@@ -208,7 +208,17 @@
     if(f.effect>0){ctx.strokeStyle=f.color;ctx.globalAlpha=.65;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,-25,18+(1-f.effect)*15,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
     ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.lineWidth=line;
     if(f.model==='pixel')ctx.scale(.78,.78);else if(f.model==='rough')ctx.scale(1.08,1.08);
-    if(f.customRig){
+    if(f.customPack&&f.customPack.rig&&f.customPack.rig.parts){
+      const anchors={head:[0,-17.4],torso:[0,-4.2],upperArmL:[-5,-9],forearmL:[-8.2,-2.6],upperArmR:[5,-9],forearmR:[8.2,-2.6],thighL:[-2.8,5.8],lowerLegL:[-3.6,13.4],thighR:[2.8,5.8],lowerLegR:[3.6,13.4],extra:[0,0]};
+      for(const [key,p] of Object.entries(f.customPack.rig.parts)){
+        if(!p||!p.dataUrl)continue;
+        f._spriteCache=f._spriteCache||{};
+        let sprite=f._spriteCache[key];
+        if(!sprite){sprite=new Image();sprite.src=p.dataUrl;f._spriteCache[key]=sprite}
+        if(!sprite.complete||!sprite.naturalWidth)continue;
+        const anchor=anchors[key]||[0,0];ctx.save();ctx.translate(anchor[0]+(Number(p.x)||0)*.12,anchor[1]+(Number(p.y)||0)*.12);ctx.rotate((Number(p.rotation)||0)*Math.PI/180);const scale=(Number(p.scale)||100)/100;ctx.scale(scale,scale);ctx.drawImage(sprite,-30,-30,60,60);ctx.restore();
+      }
+    }else if(f.customRig){
       const partAnchors={head:[0,-39],torso:[0,-17],upperArmL:[-9,-23],forearmL:[-15,-10],upperArmR:[9,-23],forearmR:[15,-10],thighL:[-5,-9],lowerLegL:[-9,0],thighR:[5,-9],lowerLegR:[9,0]};
       for(const [key,p] of Object.entries(f.customRig.parts)){const anchor=partAnchors[key]||[0,0];ctx.save();ctx.translate(anchor[0]+p.x*.12,anchor[1]+p.y*.12);ctx.rotate(p.rotation*Math.PI/180);ctx.scale(p.scale*.12,p.scale*.12);ctx.lineWidth=3.2/.12;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=ink;for(const path of p.paths){if(path.length<2)continue;ctx.beginPath();path.forEach((pt,i)=>i?ctx.lineTo(pt.x-120,pt.y-100):ctx.moveTo(pt.x-120,pt.y-100));ctx.stroke()}ctx.restore()}
     }else if(f.model==='pixel'){
@@ -537,12 +547,24 @@
     const f=createFighter(['custom_'+pack.id,String(pack.name).slice(0,32),/^#[0-9a-f]{6}$/i.test(pack.color||'')?pack.color:'#8fc9ff',pack.model||'hollow',true,hp,team.id]);
     f.customPack=pack;f.maxHp=hp;f.hp=hp;f.active=true;return f;
   }
+  function readFileAsDataURL(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error('Could not read image'));reader.readAsDataURL(file)})}
   async function importCharacterFolder(fileList){
     const status=$('characterImportStatus'),files=Array.from(fileList||[]);if(!files.length)return;
     const jsonFiles=files.filter(file=>file.name.toLowerCase()==='character.json');
     if(!jsonFiles.length){status.textContent='No character.json found in that folder.';return}
     const byId=new Map(readLocalPacks().map(pack=>[pack.id,pack]));let imported=0,failed=[];
-    for(const file of jsonFiles){try{const pack=validateBrowserPack(JSON.parse(await file.text()));byId.set(pack.id,pack);imported++}catch(err){failed.push((file.webkitRelativePath||file.name)+': '+err.message)}}
+    for(const file of jsonFiles){try{
+      const pack=validateBrowserPack(JSON.parse(await file.text()));
+      const jsonPath=(file.webkitRelativePath||file.name).replace(/\\\\/g,'/');
+      const root=jsonPath.slice(0,jsonPath.lastIndexOf('/')+1);
+      for(const part of Object.values(pack.rig?.parts||{})){
+        if(!part||!part.file)continue;
+        const wanted=(root+part.file).toLowerCase();
+        const imageFile=files.find(candidate=>(candidate.webkitRelativePath||candidate.name).replace(/\\\\/g,'/').toLowerCase()===wanted);
+        if(imageFile)part.dataUrl=await readFileAsDataURL(imageFile);
+      }
+      byId.set(pack.id,pack);imported++;
+    }catch(err){failed.push((file.webkitRelativePath||file.name)+': '+err.message)}}
     if(imported){
       try{
         const packs=Array.from(byId.values());localStorage.setItem(LOCAL_PACKS_KEY,JSON.stringify(packs));
