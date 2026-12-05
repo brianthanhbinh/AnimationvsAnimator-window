@@ -3,7 +3,7 @@
   const ctx = canvas.getContext('2d');
   const wrap = document.getElementById('canvasWrap');
   const $ = id => document.getElementById(id);
-  const WORLD = {w:1900,h:1320};
+  const WORLD = {w:3200,h:2300};
   const roles = {
     builder:{label:'Builder',color:'#ff8b22',work:'building a new home',icon:'⌂'},
     gardener:{label:'Gardener',color:'#79c84a',work:'looking after the gardens',icon:'❀'},
@@ -21,10 +21,16 @@
   const roleKeys=Object.keys(roles);
   const residents=[];
   const spawnZones=[
+    // Four established city sectors.
     {id:0,x:25,y:535,w:700,h:200},
     {id:1,x:790,y:535,w:1050,h:200},
     {id:2,x:25,y:760,w:700,h:490},
-    {id:3,x:790,y:760,w:1050,h:490}
+    {id:3,x:790,y:760,w:1050,h:490},
+    // New outskirts: suburbs, lakeside homes, farms and woodland.
+    {id:4,x:2020,y:650,w:1050,h:520},
+    {id:5,x:250,y:1450,w:1250,h:700},
+    {id:6,x:1950,y:1450,w:1100,h:700},
+    {id:7,x:2150,y:70,w:900,h:470}
   ];
   const camera={x:0,y:0,zoom:1};
   let selected=null,paused=false,gameTime=8*60,day=1,filter='all',search='',last=0,drag=null,toastTimer=0,feedEvents=[];
@@ -243,14 +249,16 @@
     ctx.fillStyle='rgba(16,27,40,.45)';ctx.fillRect(x+4,y+h-10,w-8,10);
   }
   function drawCity(){
-    const sky=ctx.createLinearGradient(0,0,0,WORLD.h);sky.addColorStop(0,'#8bb5d1');sky.addColorStop(.55,'#c3d0ce');sky.addColorStop(1,'#d0c6b2');ctx.fillStyle=sky;ctx.fillRect(0,0,WORLD.w,WORLD.h);
+    // Natural ground fills the expanded map; the original city remains intact in its original coordinates.
+    const ground=ctx.createLinearGradient(0,0,WORLD.w,WORLD.h);ground.addColorStop(0,'#c4d1c2');ground.addColorStop(.45,'#a9c49c');ground.addColorStop(1,'#d0c99f');ctx.fillStyle=ground;ctx.fillRect(0,0,WORLD.w,WORLD.h);
     for(let i=0;i<30;i++){const x=i*68-10,h=110+(i*71)%230;ctx.fillStyle=i%3?'#758b99':'#637c8c';ctx.fillRect(x,490-h,54,h)}
-    ctx.fillStyle='#69757d';ctx.fillRect(0,520,WORLD.w,800);ctx.fillStyle='#4b5963';
-    for(let x=0;x<WORLD.w;x+=380)ctx.fillRect(x+140,520,74,800);
-    for(let y=670;y<WORLD.h;y+=310)ctx.fillRect(0,y,WORLD.w,70);
+    // The street grid stops at the edge of the existing city instead of covering the countryside.
+    ctx.fillStyle='#69757d';ctx.fillRect(0,520,1900,800);ctx.fillStyle='#4b5963';
+    for(let x=0;x<1900;x+=380)ctx.fillRect(x+140,520,74,800);
+    for(let y=670;y<1320;y+=310)ctx.fillRect(0,y,1900,70);
     ctx.strokeStyle='rgba(240,229,190,.8)';ctx.lineWidth=3;ctx.setLineDash([18,18]);
-    for(let x=0;x<WORLD.w;x+=380){ctx.beginPath();ctx.moveTo(x+177,520);ctx.lineTo(x+177,WORLD.h);ctx.stroke()}
-    for(let y=705;y<WORLD.h;y+=310){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(WORLD.w,y);ctx.stroke()}ctx.setLineDash([]);
+    for(let x=0;x<1900;x+=380){ctx.beginPath();ctx.moveTo(x+177,520);ctx.lineTo(x+177,1320);ctx.stroke()}
+    for(let y=705;y<1320;y+=310){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(1900,y);ctx.stroke()}ctx.setLineDash([]);
     for(let row=0;row<3;row++)for(let col=0;col<5;col++){
       const x=18+col*380,y=545+row*310,colors=['#aeb9bd','#c1b5a5','#9cabb2','#b9aaa0','#a4b5b8'];
       drawBuilding(x,y,105,95+(row%2)*24,colors[(col+row)%5],col+row*5);
@@ -268,9 +276,50 @@
     for(let y=650;y<1240;y+=160)for(let x=105;x<1800;x+=380){ctx.fillStyle='#4a5660';ctx.fillRect(x,y,4,28);ctx.fillStyle='#f5e6b4';ctx.beginPath();ctx.arc(x+2,y,5,0,Math.PI*2);ctx.fill()}
     for(let i=0;i<12;i++){const x=25+(i*157)%1800,y=635+(i*97)%620;ctx.fillStyle=['#b84e48','#e0d5b6','#4b718d'][i%3];roundRect(x,y,24,12,3,ctx.fillStyle);ctx.fillStyle='#283745';ctx.fillRect(x+4,y+9,5,4);ctx.fillRect(x+16,y+9,5,4)}
   }
+  function drawOutskirts(){
+    // East: low hills, a lake, a riverside road and scattered suburbs.
+    ctx.fillStyle='#a9c68f';ctx.fillRect(1900,0,1300,1320);
+    ctx.fillStyle='#b9cb9a';ctx.beginPath();ctx.moveTo(1900,0);ctx.quadraticCurveTo(2260,180,2130,430);ctx.quadraticCurveTo(2050,620,1900,690);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#8eaf83';ctx.beginPath();ctx.moveTo(2780,0);ctx.quadraticCurveTo(3150,210,3200,510);ctx.lineTo(3200,0);ctx.closePath();ctx.fill();
+    // Lake and its sandy shore.
+    ctx.fillStyle='#d9c99b';ctx.beginPath();ctx.ellipse(2600,310,360,205,-.12,0,Math.PI*2);ctx.fill();
+    const lake=ctx.createLinearGradient(2300,160,2860,470);lake.addColorStop(0,'#80b9c7');lake.addColorStop(1,'#4e91aa');
+    ctx.fillStyle=lake;ctx.beginPath();ctx.ellipse(2600,300,333,177,-.12,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='rgba(238,249,238,.5)';ctx.lineWidth=4;
+    for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse(2580+i*10,285+i*5,190-i*18,70-i*7,-.12,0,Math.PI);ctx.stroke()}
+    // A curving highway links the city to the outskirts.
+    ctx.lineCap='round';ctx.strokeStyle='#6c7472';ctx.lineWidth=62;ctx.beginPath();ctx.moveTo(1830,900);ctx.bezierCurveTo(2050,880,1980,700,2180,650);ctx.bezierCurveTo(2400,600,2750,760,3200,680);ctx.stroke();
+    ctx.strokeStyle='#d8d0ad';ctx.lineWidth=3;ctx.setLineDash([22,20]);ctx.beginPath();ctx.moveTo(1830,900);ctx.bezierCurveTo(2050,880,1980,700,2180,650);ctx.bezierCurveTo(2400,600,2750,760,3200,680);ctx.stroke();ctx.setLineDash([]);
+    // Small houses and tree-lined lanes beyond the dense city blocks.
+    for(let i=0;i<16;i++){const x=2010+(i%4)*285+(Math.floor(i/4)%2)*45,y=780+Math.floor(i/4)*115;drawHouse(x,y,58,48,['#e9d0a0','#d8bba0','#c7d3c5','#d8d0ad'][i%4]);drawTree(x-42,y+28,.68);drawTree(x+48,y+30,.72)}
+    // Northern woodland.
+    for(let i=0;i<36;i++){const x=2020+(i*173)%1160,y=35+(i*97)%115;drawTree(x,y,.65+(i%4)*.12)}
+    // South: farmland, orchards, a winding river and a small rural settlement.
+    ctx.fillStyle='#b5c88e';ctx.fillRect(0,1320,1900,980);
+    for(let row=0;row<7;row++)for(let col=0;col<8;col++){
+      const x=35+col*225,y=1370+row*125;
+      ctx.fillStyle=(row+col)%3===0?'#d2c58d':(row+col)%3===1?'#a5bd7d':'#c2c98b';
+      ctx.fillRect(x,y,185,92);
+      ctx.strokeStyle='rgba(94,119,69,.34)';ctx.lineWidth=2;
+      for(let n=0;n<7;n++){ctx.beginPath();ctx.moveTo(x+10+n*25,y+8);ctx.lineTo(x+10+n*25,y+84);ctx.stroke()}
+    }
+    // River meanders through the southern countryside.
+    ctx.lineCap='round';ctx.strokeStyle='#d9d0a8';ctx.lineWidth=76;ctx.beginPath();ctx.moveTo(0,1810);ctx.bezierCurveTo(350,1690,450,2020,830,1900);ctx.bezierCurveTo(1120,1810,1200,1570,1500,1690);ctx.bezierCurveTo(1680,1760,1740,2050,1960,2140);ctx.stroke();
+    ctx.strokeStyle='#70aebe';ctx.lineWidth=57;ctx.beginPath();ctx.moveTo(0,1810);ctx.bezierCurveTo(350,1690,450,2020,830,1900);ctx.bezierCurveTo(1120,1810,1200,1570,1500,1690);ctx.bezierCurveTo(1680,1760,1740,2050,1960,2140);ctx.stroke();
+    // Rural roads and a bridge.
+    ctx.strokeStyle='#777b70';ctx.lineWidth=25;ctx.beginPath();ctx.moveTo(250,1320);ctx.bezierCurveTo(350,1500,90,1650,300,1880);ctx.bezierCurveTo(500,2080,820,2120,1050,2300);ctx.stroke();
+    ctx.strokeStyle='#d4cba9';ctx.lineWidth=2;ctx.setLineDash([13,13]);ctx.beginPath();ctx.moveTo(250,1320);ctx.bezierCurveTo(350,1500,90,1650,300,1880);ctx.bezierCurveTo(500,2080,820,2120,1050,2300);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#8b8d82';ctx.fillRect(730,1858,120,28);ctx.fillStyle='#c6bda1';ctx.fillRect(738,1864,104,7);
+    // Orchards and a few barns/houses.
+    for(let row=0;row<4;row++)for(let col=0;col<6;col++)drawTree(2130+col*145,1450+row*145,.78);
+    for(let i=0;i<8;i++){const x=260+(i%4)*370,y=1510+Math.floor(i/4)*470;drawHouse(x,y,70,58,i%2?'#d8bba0':'#e9d0a0');ctx.fillStyle='#a45d45';ctx.fillRect(x-20,y-42,40,24);ctx.fillStyle='#e4e0cc';ctx.fillRect(x-12,y-35,24,17)}
+    // Low hills and rocky ridges at the far edge.
+    ctx.fillStyle='#91ad80';ctx.beginPath();ctx.moveTo(2300,2300);ctx.quadraticCurveTo(2550,1960,2780,2110);ctx.quadraticCurveTo(3000,1900,3200,2050);ctx.lineTo(3200,2300);ctx.closePath();ctx.fill();
+    for(let i=0;i<18;i++){const x=2350+i*47,y=2150+(i%4)*24;ctx.fillStyle='#788d78';ctx.beginPath();ctx.ellipse(x,y,25,10,-.25,0,Math.PI*2);ctx.fill()}
+  }
   function drawWorld(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
-    ctx.clearRect(0,0,w,h);ctx.save();ctx.translate(camera.x,camera.y);ctx.scale(camera.zoom,camera.zoom);drawCity();
+    ctx.clearRect(0,0,w,h);ctx.save();ctx.translate(camera.x,camera.y);ctx.scale(camera.zoom,camera.zoom);drawCity();drawOutskirts();
     for(const r of residents){if(filter!=='all'&&r.model!==filter)continue;if(search&&!r.name.toLowerCase().includes(search))continue;drawStick(r)}
     for(const f of fighters)drawFighter(f);
     if(selectedFighter&&selectedFighter.active){const target=enemyOf(selectedFighter);if(target){ctx.save();ctx.strokeStyle=selectedFighter.color;ctx.globalAlpha=.72;ctx.lineWidth=2;ctx.setLineDash([7,6]);ctx.beginPath();ctx.moveTo(selectedFighter.x,selectedFighter.y-22);ctx.lineTo(target.x,target.y-22);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#26384c';ctx.font='600 10px DM Sans';ctx.fillText('TARGET: '+target.name,(selectedFighter.x+target.x)/2,(selectedFighter.y+target.y)/2-34);ctx.restore()}}
@@ -328,8 +377,8 @@
   }renderResidents();draw()}
   function tick(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;update(dt);draw();if(Math.floor(t/500)!==Math.floor((t-dt*1000)/500)){updateHud();if(selected)selectProfileOnly()}requestAnimationFrame(tick)}
   function selectProfileOnly(){if(!selected)return;const p=$('profileCard');const tags=p.querySelector('.profile-tags');if(tags){tags.children[1].textContent=selected.activity;p.querySelectorAll('.profile-stats b')[0].textContent=Math.round(selected.happy)+'%';p.querySelectorAll('.profile-stats b')[1].textContent=Math.round(selected.energy)+'%'}}
-  function zoom(f){camera.zoom=clamp(camera.zoom*f,.55,1.8);$('zoomLabel').textContent=Math.round(camera.zoom*100)+'%';draw()}
-  function center(){camera.zoom=1;camera.x=(wrap.clientWidth-WORLD.w)/2;camera.y=(wrap.clientHeight-WORLD.h)/2;$('zoomLabel').textContent='100%';draw()}
+  function zoom(f){camera.zoom=clamp(camera.zoom*f,.25,2.2);$('zoomLabel').textContent=Math.round(camera.zoom*100)+'%';draw()}
+  function center(){camera.zoom=1;camera.x=wrap.clientWidth/2-950;camera.y=wrap.clientHeight/2-660;$('zoomLabel').textContent='100%';draw()}
   function pointerPos(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
   canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('pointerdown',e=>{const p=pointerPos(e),wp=worldPoint(p.x,p.y);const moveFighter=selectedFighter&&selectedFighter.active&&Math.hypot(selectedFighter.x-wp.x,selectedFighter.y-wp.y)<42;drag={startX:p.x,startY:p.y,cx:camera.x,cy:camera.y,moved:false,button:e.button,worldStart:wp,moveFighter};canvas.setPointerCapture(e.pointerId)});
   canvas.addEventListener('pointermove',e=>{if(!drag)return;const p=pointerPos(e),dx=p.x-drag.startX,dy=p.y-drag.startY;if(Math.hypot(dx,dy)>4)drag.moved=true;if(drag.moved){if(drag.moveFighter&&selectedFighter&&selectedFighter.active){selectedFighter.x=clamp(drag.worldStart.x+dx/camera.zoom,45,WORLD.w-45);selectedFighter.y=clamp(drag.worldStart.y+dy/camera.zoom,430,850)}else{camera.x=drag.cx+dx;camera.y=drag.cy+dy}draw();wrap.classList.add('dragging')}});
@@ -345,6 +394,6 @@
   $('searchInput').addEventListener('input',e=>{search=e.target.value.toLowerCase().trim();renderResidents();draw()});
   $('roleFilters').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(!b)return;filter=b.dataset.role;$('roleFilters').querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderResidents();draw()});
   window.addEventListener('resize',resize);
-  const tips=['The Outernet is a digital space full of independent stick figures.','Hollow-headed artificial figures have open, unfilled heads.','Solid-headed internet figures have filled heads matching their body color.','ViraBots are small red robotic virus creatures.','Select a named character to inspect their model and behavior.'];setInterval(()=>$('tipText').textContent=pick(tips),12000);
+  const tips=['The city connects to suburbs, farmland, woodland and lakeside homes.','Hollow-headed artificial figures have open, unfilled heads.','Solid-headed internet figures have filled heads matching their body color.','Residents can live beyond the city centre.','Select a named character to inspect their model and behavior.'];setInterval(()=>$('tipText').textContent=pick(tips),12000);
   seed();seedCast();renderResidents();renderFeed();resize();center();requestAnimationFrame(tick);
 })();
