@@ -3053,6 +3053,11 @@ def on_ability(character, world, target):
     shell = ttk.Frame(win, padding=10); shell.pack(fill="both", expand=True)
     left = ttk.Frame(shell); left.pack(side="left", fill="both", expand=True)
     right = ttk.Frame(shell, width=330); right.pack(side="right", fill="y", padx=(12, 0)); right.pack_propagate(False)
+    # Keep file actions at the top so they remain visible in the fixed-size panel.
+    ttk.Label(right, text="Character files", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+    ttk.Button(right, text="Export character folder", command=lambda: export_pack()).pack(fill="x", pady=(5, 3))
+    ttk.Button(right, text="Import character folder", command=lambda: import_pack()).pack(fill="x", pady=(0, 8))
+    ttk.Separator(right).pack(fill="x", pady=6)
     ttk.Label(left, text="Draw character parts", font=("Segoe UI", 15, "bold")).pack(anchor="w")
     bar = ttk.Frame(left); bar.pack(fill="x", pady=8)
     ttk.Label(bar, text="Layer").pack(side="left")
@@ -3187,8 +3192,6 @@ def on_ability(character, world, target):
 
     ttk.Label(right,text="Python behavior hooks",font=("Segoe UI",11,"bold")).pack(anchor="w")
     ttk.Button(right,text="Edit Python script",command=edit_script).pack(anchor="w",pady=4)
-    ttk.Button(right,text="Export character folder",command=export_pack).pack(fill="x",pady=(12,4))
-    ttk.Button(right,text="Import character folder",command=import_pack).pack(fill="x")
     ttk.Label(right,text="Scripts are exported, not executed here. Only run code you trust.",
               foreground="#a33",wraplength=310).pack(anchor="w",pady=10)
     refresh_canvas(); refresh_preview()
