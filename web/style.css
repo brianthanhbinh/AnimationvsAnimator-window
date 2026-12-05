@@ -63,3 +63,23 @@ body{background:radial-gradient(ellipse at 50% -30%,#263c65 0,transparent 58%),#
 .world-tools button{white-space:nowrap}
 @media(max-width:1100px){.team-manager{grid-column:1/-1}.team-row{grid-template-columns:minmax(0,1fr) 28px auto auto}}
 @media(max-width:720px){.world-tools{gap:4px}.world-tools button{padding:5px 7px;font-size:11px}.team-manager{margin-top:14px}}
+
+/* Custom figure limb drawing dialog */
+.figure-editor[hidden]{display:none}
+.figure-editor{position:fixed;inset:0;z-index:1000;background:#050b14cc;display:grid;place-items:center;padding:16px}
+.figure-editor-card{width:min(440px,100%);max-height:92vh;overflow:auto;background:#17263a;border:1px solid #49617f;border-radius:16px;padding:18px;box-shadow:0 24px 80px #0009;color:#edf4ff}
+.figure-editor-head{display:flex;justify-content:space-between;align-items:center}
+.figure-editor-head h2{font-size:20px;margin:4px 0 0}
+.editor-close{background:transparent;border:0;color:#dce8f8;font-size:28px;cursor:pointer;line-height:1}
+.editor-instructions{font-size:11px;line-height:1.55;color:#afbed2;margin:12px 0}
+.figure-editor-fields{display:grid;grid-template-columns:1fr 64px;gap:12px;align-items:end;margin-bottom:12px}
+.figure-editor-fields label{display:grid;gap:6px;font-size:10px;color:#afbed2}
+.figure-editor-fields input:not([type=color]){width:100%;box-sizing:border-box;background:#101b2b;border:1px solid #425977;border-radius:7px;padding:9px;color:#edf4ff}
+.figure-editor-fields input[type=color]{width:54px;height:36px;padding:2px;background:#101b2b;border:1px solid #425977;border-radius:7px}
+#limbCanvas{display:block;width:100%;max-width:360px;height:auto;aspect-ratio:6/5;margin:0 auto;border:1px solid #536982;border-radius:10px;touch-action:none;cursor:crosshair}
+.figure-editor-actions,.figure-editor-footer{display:flex;align-items:center;gap:8px;margin-top:12px}
+.figure-editor-actions button,.figure-editor-footer button{border:1px solid #526985;background:#263b56;color:#eaf2ff;border-radius:7px;padding:8px 10px;font-size:10px;cursor:pointer}
+.figure-editor-actions span{margin-left:auto;color:#aabbd3;font-size:10px}
+.figure-editor-footer{justify-content:flex-end;border-top:1px solid #344963;padding-top:12px}
+.figure-editor-footer .editor-create{background:#8fc9ff;color:#142034;border-color:#8fc9ff;font-weight:800}
+@media(max-width:480px){.figure-editor-card{padding:14px}.figure-editor-actions button,.figure-editor-footer button{padding:8px 7px}}
