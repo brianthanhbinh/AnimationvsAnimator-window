@@ -3203,9 +3203,7 @@ def on_ability(character, world, target):
 def start_control_panel(shared_state):
     root = tk.Tk()
     root.title("AvA Stickman Panel")
-    # Keep the control panel below the transparent stickman overlay windows.
-    # The stickman windows use WS_EX_TOPMOST, so they remain visible over the painter canvas.
-    root.attributes("-topmost", False)
+    # Leave the control panel at the normal Windows z-order (not always-on-top).
     root.geometry("1100x760")
     root.minsize(820, 560)
     root.resizable(True, True)
